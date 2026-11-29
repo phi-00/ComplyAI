@@ -6,14 +6,27 @@ tests/test_parser.py.
 import sys
 from pathlib import Path
 
+from openpyxl import Workbook
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.stdout.reconfigure(encoding="utf-8")
 
 from complyai import chat as ch  # noqa: E402
 from complyai import customers as cu  # noqa: E402
 from complyai import engine as e  # noqa: E402
+from complyai import export as ex  # noqa: E402
 from complyai import parser as p  # noqa: E402
 from complyai import rerank as r  # noqa: E402
+
+
+def _compact_matrix():
+    ws = Workbook().active
+    ws["A1"] = "title"
+    ws.merge_cells("B5:G5")
+    ws["A8"] = "columns"
+    ws["A9"] = "data"
+    ex._compact_matrix_sheet(ws)
+    return ws["A1"].value, ws["A2"].value, len(ws.merged_cells.ranges)
 
 
 def _bilingual():
@@ -290,6 +303,18 @@ CASES = [
     ("IT family: internal IT allowed for sub-suppliers",
      _picked(True, "The supplier shall make its sub-suppliers submit the PPAP."),
      ["WI 3326-11 A3", "WI 3476-11 A4", "WI 3069-11"]),
+    ("matrix main sheet excludes index candidates, keeps assessed relations",
+     dict(ex._section_counts([{"id": 1}], {1: [
+         {"it_code": "WI 3326-11", "source": "text", "verdict": "partial"},
+         {"it_code": "WI 3230-11", "source": "catalog", "verdict": "candidate"},
+         {"it_code": "WI 3077-11", "source": "text", "verdict": "not_related"},
+     ]}, assessed_only=True)), {"WI 3326-11": 1}),
+    ("matrix exclusion hides only the specified section and IT",
+     (ex._visible_matrix_codes("2.3", ["WI 3326-11", "WI 3444-11"], {("2.3", "WI 3326-11")}),
+      ex._visible_matrix_codes("2.0", ["WI 3326-11"], {("2.3", "WI 3326-11")})),
+     (["WI 3444-11"], ["WI 3326-11"])),
+    ("matrix export removes the title header but keeps columns and data", _compact_matrix(),
+     ("columns", "data", 0)),
     # direction filter: requirements mentioning sub-suppliers may use own-supplier ITs
     ("sub-supplier mentioned", bool(e.SUBSUPPLIER_RE.search("análise de subfornecedor em 15 dias")), True),
     ("sub-supplier: seus fornecedores", bool(e.SUBSUPPLIER_RE.search("garantir que seus fornecedores cumpram")), True),

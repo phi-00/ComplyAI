@@ -1,16 +1,15 @@
 """Compliance matrix export (Excel).
 
-Sheet "Matrix" reproduces LEONI's own form IT 3535-11 Anexo 5 "Requisitos Específicos Clientes - Matriz de
-correspondência" (template in complyai/templates/, made from LEONI's Cummins matrix): every section of the
-customer document with its page, the LEONI process, the central LEONI procedures loaded in the system (VA / PI
-codes, PROC. WSD) and the local ITs (PROC. WPTGU). Most central procedures are not in the system: PROC. WSD is
-completed by hand.
+Sheet "Matrix" uses the tabular columns of LEONI's IT 3535-11 Anexo 5 "Requisitos Específicos Clientes - Matriz de
+correspondência" (template in complyai/templates/, made from LEONI's Cummins matrix), without the title and metadata
+rows: every section of the customer document with its page, the LEONI process, the central LEONI procedures loaded in
+the system (VA / PI codes, PROC. WSD) and the local ITs (PROC. WPTGU). Most central procedures are not in the system:
+PROC. WSD is completed by hand.
 
 The extra sheets carry what the form has no place for: "Status by section" (verdicts per section),
 "Requirements" (one row per requirement with evidence and action) and "Alerts".
 """
 import copy
-import datetime
 import json
 import math
 from collections import Counter, OrderedDict
@@ -26,7 +25,8 @@ from .parser import MATRIX_LEVEL
 from .store import Store
 
 TEMPLATE = Path(__file__).parent / "templates" / "IT-3535-11-A5_template.xlsx"
-FIRST_ROW = 9          # first data row of the template (row 8 = column headers)
+TEMPLATE_HEADER_ROWS = 7
+FIRST_ROW = 2           # compacted template: row 1 is the column header
 COL = {"section": 2, "page": 3, "process": 5, "wsd": 7, "wptgu": 10}   # B, C, E, G, J as in LEONI's form
 
 STATUS = {  # verdict -> (label, fill colour, rank)
@@ -41,6 +41,7 @@ STATUS = {  # verdict -> (label, fill colour, rank)
 }
 CHANGE = {"new": "New", "modified": "Changed", "unchanged": "Unchanged", None: ""}
 CENTRAL = ("VA", "PI")  # central LEONI procedures (column PROC. WSD); WI / IC are the plant's own (PROC. WPTGU)
+RELATED_VERDICTS = {"conflict", "partial", "compliant", "stricter"}
 
 THIN = Side(style="thin", color="BFBFBF")
 BORDER = Border(left=THIN, right=THIN, top=THIN, bottom=THIN)
@@ -53,6 +54,30 @@ def _req_status(links):
     if text:
         return max((l["verdict"] for l in text), key=lambda v: STATUS[v][2])
     return "candidate" if any(l["source"] == "catalog" for l in links) else None
+
+
+def _section_counts(requirements, links, assessed_only=False):
+    counts = Counter()
+    for requirement in requirements:
+        for link in links.get(requirement["id"], []):
+            related = link["source"] == "text" and link["verdict"] in RELATED_VERDICTS
+            if assessed_only and not related:
+                continue
+            if link["source"] == "text" and link["verdict"] == "not_related":
+                continue
+            counts[link["it_code"]] += 1
+    return counts
+
+
+def _visible_matrix_codes(section, codes, exclusions):
+    return [code for code in codes if (section, code) not in exclusions]
+
+
+def _compact_matrix_sheet(ws):
+    for merged_range in list(ws.merged_cells.ranges):
+        if merged_range.min_row <= TEMPLATE_HEADER_ROWS:
+            ws.unmerge_cells(str(merged_range))
+    ws.delete_rows(1, TEMPLATE_HEADER_ROWS)
 
 
 def _table(ws, row, headers, widths):
@@ -132,28 +157,33 @@ def export_matrix(store: Store, doc_id: int, path=None, lang=None, labels: bool 
     by_section = OrderedDict()
     for r in reqs:
         by_section.setdefault(r["section"] or "(no section)", []).append(r)
-    counts, flagged = {}, {}
+    counts, assessed_counts, flagged = {}, {}, {}
     for sec, rs in by_section.items():
-        c = counts[sec] = Counter()
+        counts[sec] = _section_counts(rs, links)
+        assessed_counts[sec] = _section_counts(rs, links, assessed_only=True)
         flagged[sec] = {}
         for r in rs:
             for l in links.get(r["id"], []):
                 if l["source"] == "text" and l["verdict"] == "not_related":
                     continue
-                c[l["it_code"]] += 1
                 if l["verdict"] in ("conflict", "partial"):
                     flagged[sec][l["it_code"]] = l["verdict"]
     df = Counter(code for c in counts.values() for code in c)
+    assessed_df = Counter(code for c in assessed_counts.values() for code in c)
     n_sec = max(len(counts), 1)
 
-    def ranked(sec):
-        c = counts.get(sec, Counter())
-        return sorted(c, key=lambda k: (k not in flagged[sec], -c[k] * math.log(1 + n_sec / df[k])))
+    def ranked(sec, assessed_only=False):
+        source = assessed_counts if assessed_only else counts
+        frequencies = assessed_df if assessed_only else df
+        c = source.get(sec, Counter())
+        return sorted(c, key=lambda k: (k not in flagged[sec], -c[k] * math.log(1 + n_sec / frequencies[k])))
 
     # section-level mapping (engine.map_sections), keyed by top-level heading
     section_its = {}
     for s_ in store.q("SELECT * FROM section_its WHERE doc_id=? ORDER BY id", (doc_id,)):
         section_its.setdefault(s_["section"], []).append(s_["it_code"])
+    matrix_exclusions = {(r["section"], r["it_code"]) for r in store.q(
+        "SELECT section, it_code FROM matrix_exclusions WHERE doc_id=?", (doc_id,))}
 
     # section headings in the display language (translated once and cached; originals if the LLM is unavailable)
     try:
@@ -168,33 +198,24 @@ def export_matrix(store: Store, doc_id: int, path=None, lang=None, labels: bool 
 
     # ---- Sheet 1: "Matrix" in LEONI's IT 3535-11 Anexo 5 format -------------------------------
     ws = wb["Matrix"]
+    _compact_matrix_sheet(ws)
     proto = {kind: [(copy.copy(ws.cell(r, c).font), copy.copy(ws.cell(r, c).border),
                      copy.copy(ws.cell(r, c).alignment), copy.copy(ws.cell(r, c).fill)) for c in range(1, 11)]
              for kind, r in (("top", FIRST_ROW), ("sub", FIRST_ROW + 1))}
-    date = " / rev. ".join(dict.fromkeys(x for x in (doc["doc_date"], doc["version"]) if x)) or "-"
-    ws["B4"] = f"Cliente:  {(doc['client'] or '').upper()}"
-    ws["B5"] = f"Título:     {doc['title']}  ({doc['code']})"
-    ws["B6"] = f"{T('Publication Date')}:   {date}"
-    note = T("Generated by LEONI COMPLY-AI on {date}. PROC. WSD lists only the central LEONI procedures loaded in the "
-             "system: complete it manually.").format(date=f"{datetime.date.today():%d.%m.%Y}")
-    if store.one("SELECT 1 FROM translations WHERE lang=? LIMIT 1", (view.lang,)):
-        note += " " + T("Translated by COMPLY-AI's local model: the customer document and the ITs in their original "
-                        "language are the reference.")
-    if synthetic:
-        note += T(" WARNING: includes SIMULATED ITs (*), generated for demonstration — not real LEONI ITs.")
-    ws["B7"] = note
-    ws["B7"].font = Font(italic=True, size=9, color="C00000" if synthetic else "7F7F7F")
 
     row = FIRST_ROW
     for sec, info in _document_sections(store, doc_id).items():
-        local = [c for c in ranked(sec) if c.split()[0] not in CENTRAL]
-        if info["top"] and section_its.get(sec):
-            its = section_its[sec] + [c for c in local if base(c) not in section_its[sec]]
-            its = its[:max(config.MATRIX_ITS_PER_SECTION, len(section_its[sec]))]
+        local = _visible_matrix_codes(
+            sec, [c for c in ranked(sec, assessed_only=True) if c.split()[0] not in CENTRAL], matrix_exclusions)
+        section_mappings = _visible_matrix_codes(sec, section_its.get(sec, []), matrix_exclusions)
+        if info["top"] and section_mappings:
+            its = section_mappings + [c for c in local if base(c) not in section_mappings]
+            its = its[:max(config.MATRIX_ITS_PER_SECTION, len(section_mappings))]
         else:
             its = local[:3]
         its = list(dict.fromkeys(its))
-        wsd = [c for c in ranked(sec) if c.split()[0] in CENTRAL][:3]
+        wsd = _visible_matrix_codes(
+            sec, [c for c in ranked(sec, assessed_only=True) if c.split()[0] in CENTRAL], matrix_exclusions)[:3]
         values = {COL["section"]: lbl(sec), COL["page"]: info["page"],
                   COL["process"]: "\n".join(dict.fromkeys(p for p in map(process_of, its) if p)) or None,
                   COL["wsd"]: "\n".join(f"• {it_label(c)}" for c in wsd) or None,

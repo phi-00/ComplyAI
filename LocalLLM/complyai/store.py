@@ -57,6 +57,10 @@ CREATE TABLE IF NOT EXISTS translations (  -- the other display language of stor
 CREATE TABLE IF NOT EXISTS section_its (  -- ITs mapped to a whole customer-document section (matrix level)
   id INTEGER PRIMARY KEY, doc_id INTEGER, section TEXT, it_code TEXT, reason TEXT
 );
+CREATE TABLE IF NOT EXISTS matrix_exclusions (  -- manually excluded IT mappings; kept in the review sheets
+  doc_id INTEGER NOT NULL, section TEXT NOT NULL, it_code TEXT NOT NULL, reason TEXT,
+  PRIMARY KEY (doc_id, section, it_code)
+);
 CREATE TABLE IF NOT EXISTS it_catalog (
   code TEXT PRIMARY KEY, kind TEXT, title TEXT, process TEXT, revision TEXT,
   iso_clause TEXT, owner TEXT, emb BLOB

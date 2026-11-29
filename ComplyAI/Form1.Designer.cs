@@ -52,8 +52,8 @@
             this.abrirOutroProjetoToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.importarPdfToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.descarregarMatrizToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.atualizarToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.enviarAlteracoesToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.atualizarToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.sairToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.cooToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.chatbotToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -86,16 +86,19 @@
             this.Instrucoes = new System.Windows.Forms.TabPage();
             this.instrucoesGrid = new System.Windows.Forms.DataGridView();
             this.Instrucao = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.DescricaoInstrucao = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.ITsAvaliadas = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.ITsSugeridas = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.Conflitos = new System.Windows.Forms.TabPage();
             this.conflitosGrid = new System.Windows.Forms.DataGridView();
-            this.enviarResolucaoConflitos = new System.Windows.Forms.Button();
             this.ConflitoSecao = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.ConflitoPagina = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.ConflitoRequisitos = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.ConflitoIdRequisito = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.ConflitoTextoRequisito = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.ConflitoITs = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.ConflitoEstado = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.ConflitoAcaoIA = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.ConflitoAlteracoes = new System.Windows.Forms.DataGridViewTextBoxColumn();
+            this.enviarResolucaoConflitos = new System.Windows.Forms.Button();
             this.label1 = new System.Windows.Forms.Label();
             this.label2 = new System.Windows.Forms.Label();
             this.TitleBar.SuspendLayout();
@@ -275,12 +278,12 @@
             this.Matriz.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
             | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
-            this.Matriz.Controls.Add(this.CentralServidor);
             this.Matriz.Controls.Add(this.tabPage1);
+            this.Matriz.Controls.Add(this.Conflitos);
             this.Matriz.Controls.Add(this.Normas);
             this.Matriz.Controls.Add(this.Requisitos);
             this.Matriz.Controls.Add(this.Instrucoes);
-            this.Matriz.Controls.Add(this.Conflitos);
+            this.Matriz.Controls.Add(this.CentralServidor);
             this.Matriz.Cursor = System.Windows.Forms.Cursors.Default;
             this.Matriz.Font = new System.Drawing.Font("Segoe UI", 9F);
             this.Matriz.Location = new System.Drawing.Point(12, 57);
@@ -355,7 +358,6 @@
             this.chatEntrada.Name = "chatEntrada";
             this.chatEntrada.Size = new System.Drawing.Size(1181, 23);
             this.chatEntrada.TabIndex = 1;
-            this.chatEntrada.Text = "";
             this.chatEntrada.TextChanged += new System.EventHandler(this.chatEntrada_TextChanged);
             // 
             // chatEnviar
@@ -395,7 +397,6 @@
             this.chatTitulo.TabIndex = 4;
             this.chatTitulo.Text = "Chatbot ComplyAI";
             this.chatTitulo.Visible = false;
-            // 
             // 
             // tabPage1
             // 
@@ -590,7 +591,6 @@
             this.requisitosGrid.EnableHeadersVisualStyles = false;
             this.requisitosGrid.Location = new System.Drawing.Point(3, 3);
             this.requisitosGrid.Name = "requisitosGrid";
-            this.requisitosGrid.ReadOnly = false;
             this.requisitosGrid.RowHeadersVisible = false;
             this.requisitosGrid.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
             this.requisitosGrid.Size = new System.Drawing.Size(1348, 482);
@@ -608,7 +608,6 @@
             this.DescricaoRequisito.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
             this.DescricaoRequisito.HeaderText = "Descrição";
             this.DescricaoRequisito.Name = "DescricaoRequisito";
-            this.DescricaoRequisito.ReadOnly = false;
             // 
             // Instrucoes
             // 
@@ -618,13 +617,14 @@
             this.Instrucoes.Padding = new System.Windows.Forms.Padding(3);
             this.Instrucoes.Size = new System.Drawing.Size(1354, 488);
             this.Instrucoes.TabIndex = 3;
-            this.Instrucoes.Text = "Instruções";
+            this.Instrucoes.Text = "Instruções (ITs)";
             this.Instrucoes.UseVisualStyleBackColor = true;
             // 
             // instrucoesGrid
             // 
             this.instrucoesGrid.AllowUserToAddRows = false;
             this.instrucoesGrid.AllowUserToDeleteRows = false;
+            this.instrucoesGrid.ReadOnly = true;
             dataGridViewCellStyle25.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(248)))), ((int)(((byte)(250)))), ((int)(((byte)(252)))));
             this.instrucoesGrid.AlternatingRowsDefaultCellStyle = dataGridViewCellStyle25;
             this.instrucoesGrid.AutoSizeRowsMode = System.Windows.Forms.DataGridViewAutoSizeRowsMode.AllCells;
@@ -637,7 +637,8 @@
             this.instrucoesGrid.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle26;
             this.instrucoesGrid.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
             this.Instrucao,
-            this.DescricaoInstrucao});
+            this.ITsAvaliadas,
+            this.ITsSugeridas});
             dataGridViewCellStyle27.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
             dataGridViewCellStyle27.BackColor = System.Drawing.SystemColors.Window;
             dataGridViewCellStyle27.Font = new System.Drawing.Font("Segoe UI", 9F);
@@ -650,7 +651,6 @@
             this.instrucoesGrid.EnableHeadersVisualStyles = false;
             this.instrucoesGrid.Location = new System.Drawing.Point(3, 3);
             this.instrucoesGrid.Name = "instrucoesGrid";
-            this.instrucoesGrid.ReadOnly = false;
             this.instrucoesGrid.RowHeadersVisible = false;
             this.instrucoesGrid.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
             this.instrucoesGrid.Size = new System.Drawing.Size(1348, 482);
@@ -662,13 +662,18 @@
             this.Instrucao.Name = "Instrucao";
             this.Instrucao.ReadOnly = true;
             this.Instrucao.Width = 150;
-            // 
-            // DescricaoInstrucao
-            // 
-            this.DescricaoInstrucao.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
-            this.DescricaoInstrucao.HeaderText = "Descrição";
-            this.DescricaoInstrucao.Name = "DescricaoInstrucao";
-            this.DescricaoInstrucao.ReadOnly = false;
+            //
+            // ITsAvaliadas
+            //
+            this.ITsAvaliadas.HeaderText = "ITs avaliadas";
+            this.ITsAvaliadas.Name = "ITsAvaliadas";
+            this.ITsAvaliadas.Width = 220;
+            //
+            // ITsSugeridas
+            //
+            this.ITsSugeridas.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
+            this.ITsSugeridas.HeaderText = "ITs sugeridas";
+            this.ITsSugeridas.Name = "ITsSugeridas";
             // 
             // Conflitos
             // 
@@ -688,6 +693,9 @@
             this.conflitosGrid.AllowUserToDeleteRows = false;
             dataGridViewCellStyle28.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(248)))), ((int)(((byte)(250)))), ((int)(((byte)(252)))));
             this.conflitosGrid.AlternatingRowsDefaultCellStyle = dataGridViewCellStyle28;
+            this.conflitosGrid.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left) 
+            | System.Windows.Forms.AnchorStyles.Right)));
             this.conflitosGrid.AutoSizeRowsMode = System.Windows.Forms.DataGridViewAutoSizeRowsMode.AllCells;
             this.conflitosGrid.BackgroundColor = System.Drawing.Color.White;
             this.conflitosGrid.BorderStyle = System.Windows.Forms.BorderStyle.None;
@@ -700,9 +708,11 @@
             this.conflitosGrid.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
             this.ConflitoSecao,
             this.ConflitoPagina,
-            this.ConflitoRequisitos,
+            this.ConflitoIdRequisito,
+            this.ConflitoTextoRequisito,
             this.ConflitoITs,
             this.ConflitoEstado,
+            this.ConflitoAcaoIA,
             this.ConflitoAlteracoes});
             dataGridViewCellStyle30.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
             dataGridViewCellStyle30.BackColor = System.Drawing.Color.White;
@@ -712,64 +722,75 @@
             dataGridViewCellStyle30.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
             dataGridViewCellStyle30.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
             this.conflitosGrid.DefaultCellStyle = dataGridViewCellStyle30;
-            this.conflitosGrid.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
-            | System.Windows.Forms.AnchorStyles.Left)
-            | System.Windows.Forms.AnchorStyles.Right)));
             this.conflitosGrid.EnableHeadersVisualStyles = false;
             this.conflitosGrid.Location = new System.Drawing.Point(3, 3);
             this.conflitosGrid.Name = "conflitosGrid";
-            this.conflitosGrid.ReadOnly = false;
             this.conflitosGrid.RowHeadersVisible = false;
             this.conflitosGrid.SelectionMode = System.Windows.Forms.DataGridViewSelectionMode.FullRowSelect;
             this.conflitosGrid.Size = new System.Drawing.Size(1348, 442);
             this.conflitosGrid.TabIndex = 0;
-            // 
+            //
             // ConflitoSecao
-            // 
+            //
             this.ConflitoSecao.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
-            this.ConflitoSecao.FillWeight = 220F;
+            this.ConflitoSecao.FillWeight = 100F;
             this.ConflitoSecao.HeaderText = "Secção";
             this.ConflitoSecao.Name = "ConflitoSecao";
             this.ConflitoSecao.ReadOnly = true;
-            // 
+            //
             // ConflitoPagina
-            // 
+            //
             this.ConflitoPagina.HeaderText = "Página";
             this.ConflitoPagina.Name = "ConflitoPagina";
             this.ConflitoPagina.ReadOnly = true;
             this.ConflitoPagina.Width = 70;
-            // 
-            // ConflitoRequisitos
-            // 
-            this.ConflitoRequisitos.HeaderText = "Requisitos";
-            this.ConflitoRequisitos.Name = "ConflitoRequisitos";
-            this.ConflitoRequisitos.ReadOnly = true;
-            this.ConflitoRequisitos.Width = 90;
-            // 
+            //
+            // ConflitoIdRequisito
+            //
+            this.ConflitoIdRequisito.HeaderText = "ID do requisito";
+            this.ConflitoIdRequisito.Name = "ConflitoIdRequisito";
+            this.ConflitoIdRequisito.ReadOnly = true;
+            this.ConflitoIdRequisito.Width = 95;
+            //
+            // ConflitoTextoRequisito
+            //
+            this.ConflitoTextoRequisito.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
+            this.ConflitoTextoRequisito.FillWeight = 220F;
+            this.ConflitoTextoRequisito.HeaderText = "Requisito";
+            this.ConflitoTextoRequisito.Name = "ConflitoTextoRequisito";
+            this.ConflitoTextoRequisito.ReadOnly = true;
+            //
             // ConflitoITs
-            // 
+            //
             this.ConflitoITs.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
-            this.ConflitoITs.FillWeight = 260F;
-            this.ConflitoITs.HeaderText = "ITs avaliadas";
+            this.ConflitoITs.FillWeight = 150F;
+            this.ConflitoITs.HeaderText = "ITs avaliadas / sugeridas";
             this.ConflitoITs.Name = "ConflitoITs";
             this.ConflitoITs.ReadOnly = true;
-            // 
+            //
             // ConflitoEstado
-            // 
-            this.ConflitoEstado.HeaderText = "Estado";
+            //
+            this.ConflitoEstado.HeaderText = "Tipo de conflito";
             this.ConflitoEstado.Name = "ConflitoEstado";
             this.ConflitoEstado.ReadOnly = true;
-            this.ConflitoEstado.Width = 130;
-            // 
+            this.ConflitoEstado.Width = 145;
+            //
+            // ConflitoAcaoIA
+            //
+            this.ConflitoAcaoIA.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
+            this.ConflitoAcaoIA.FillWeight = 200F;
+            this.ConflitoAcaoIA.HeaderText = "Ação recomendada pela IA";
+            this.ConflitoAcaoIA.Name = "ConflitoAcaoIA";
+            this.ConflitoAcaoIA.ReadOnly = true;
+            //
             // ConflitoAlteracoes
-            // 
-            this.ConflitoAlteracoes.HeaderText = "Alterações";
+            //
+            this.ConflitoAlteracoes.HeaderText = "Sua resolução";
             this.ConflitoAlteracoes.Name = "ConflitoAlteracoes";
-            this.ConflitoAlteracoes.ReadOnly = false;
             this.ConflitoAlteracoes.Width = 150;
-            //
+            // 
             // enviarResolucaoConflitos
-            //
+            // 
             this.enviarResolucaoConflitos.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
             this.enviarResolucaoConflitos.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(0)))), ((int)(((byte)(61)))), ((int)(((byte)(136)))));
             this.enviarResolucaoConflitos.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
@@ -780,7 +801,6 @@
             this.enviarResolucaoConflitos.TabIndex = 1;
             this.enviarResolucaoConflitos.Text = "Enviar resolução";
             this.enviarResolucaoConflitos.UseVisualStyleBackColor = false;
-            // 
             // 
             // label1
             // 
@@ -879,9 +899,11 @@
         private System.Windows.Forms.DataGridView conflitosGrid;
         private System.Windows.Forms.DataGridViewTextBoxColumn ConflitoSecao;
         private System.Windows.Forms.DataGridViewTextBoxColumn ConflitoPagina;
-        private System.Windows.Forms.DataGridViewTextBoxColumn ConflitoRequisitos;
+        private System.Windows.Forms.DataGridViewTextBoxColumn ConflitoIdRequisito;
+        private System.Windows.Forms.DataGridViewTextBoxColumn ConflitoTextoRequisito;
         private System.Windows.Forms.DataGridViewTextBoxColumn ConflitoITs;
         private System.Windows.Forms.DataGridViewTextBoxColumn ConflitoEstado;
+        private System.Windows.Forms.DataGridViewTextBoxColumn ConflitoAcaoIA;
         private System.Windows.Forms.DataGridViewTextBoxColumn ConflitoAlteracoes;
         private System.Windows.Forms.Button enviarResolucaoConflitos;
         private System.Windows.Forms.Label label1;
@@ -894,7 +916,8 @@
         private System.Windows.Forms.DataGridViewTextBoxColumn Requisito;
         private System.Windows.Forms.DataGridViewTextBoxColumn DescricaoRequisito;
         private System.Windows.Forms.DataGridViewTextBoxColumn Instrucao;
-        private System.Windows.Forms.DataGridViewTextBoxColumn DescricaoInstrucao;
+        private System.Windows.Forms.DataGridViewTextBoxColumn ITsAvaliadas;
+        private System.Windows.Forms.DataGridViewTextBoxColumn ITsSugeridas;
         private System.Windows.Forms.TableLayoutPanel centralLayout;
         private System.Windows.Forms.Panel chatCard;
         private System.Windows.Forms.RichTextBox chatHistorico;

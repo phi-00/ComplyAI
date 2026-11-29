@@ -24,12 +24,17 @@ namespace ComplyAI
         private int? activeDocumentId;
         private readonly Dictionary<int, string> alteracoesRequisitos =
             new Dictionary<int, string>();
-        private readonly Dictionary<int, string> alteracoesInstrucoes =
-            new Dictionary<int, string>();
         private readonly List<Dictionary<string, string>> chatHistory =
             new List<Dictionary<string, string>>();
         private readonly Dictionary<string, string> etiquetasValores =
             new Dictionary<string, string>();
+        private readonly List<Action<float>> alvosFonte = new List<Action<float>>();
+        private readonly List<Font> fontesAplicadas = new List<Font>();
+        private ToolStripMenuItem textoMenu;
+        private ToolStripMenuItem aumentarFonteMenu;
+        private ToolStripMenuItem diminuirFonteMenu;
+        private ToolStripMenuItem restaurarFonteMenu;
+        private int escalaFontePercentual = 100;
 
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
@@ -47,9 +52,13 @@ namespace ComplyAI
         public Form1(string projetoPath)
         {
             InitializeComponent();
+            KeyPreview = true;
+            KeyDown += Form1_KeyDown;
 
-            ProjetoPath = projetoPath;
-            projetoNome = new DirectoryInfo(projetoPath.TrimEnd(Path.DirectorySeparatorChar)).Name;
+            ProjetoPath = projetoPath ?? string.Empty;
+            projetoNome = string.IsNullOrWhiteSpace(ProjetoPath)
+                ? string.Empty
+                : new DirectoryInfo(ProjetoPath).Name;
             Text = "ComplyAI";
             TitleBar.MouseDown += TitleBar_MouseDown;
             menuStrip1.MouseDown += TitleBar_MouseDown;
@@ -72,13 +81,22 @@ namespace ComplyAI
                 column.ReadOnly = false;
             dataGridView1.CellEndEdit += dataGridView1_CellEndEdit;
             requisitosGrid.CellEndEdit += requisitosGrid_CellEndEdit;
-            instrucoesGrid.CellEndEdit += instrucoesGrid_CellEndEdit;
             Load += Form1_Load;
 
             CriarMenuIdioma();
+            CriarMenuTexto();
+            CapturarFontes(this);
+            AplicarEscalaFonte();
             Idioma.Aplicar(this);
             Idioma.Mudou += Idioma_Mudou;
-            FormClosed += (s, e) => Idioma.Mudou -= Idioma_Mudou;
+            FormClosed += (s, e) =>
+            {
+                Idioma.Mudou -= Idioma_Mudou;
+                foreach (Font fonte in fontesAplicadas)
+                    fonte.Dispose();
+                fontesAplicadas.Clear();
+                Application.Exit();
+            };
         }
 
         // Menu "Idioma / Language" com Português e English. A escolha vale para a aplicação toda (Idioma.cs): os
@@ -99,6 +117,143 @@ namespace ComplyAI
             idiomaMenu.Font = cooToolStripMenuItem.Font;
             menuStrip1.Items.Add(idiomaMenu);
             MarcarIdioma();
+        }
+
+        private void CriarMenuTexto()
+        {
+            textoMenu = new ToolStripMenuItem("Texto");
+            aumentarFonteMenu = new ToolStripMenuItem("Aumentar fonte");
+            diminuirFonteMenu = new ToolStripMenuItem("Diminuir fonte");
+            restaurarFonteMenu = new ToolStripMenuItem("Restaurar fonte");
+            aumentarFonteMenu.Click += (s, e) => AlterarEscalaFonte(10);
+            diminuirFonteMenu.Click += (s, e) => AlterarEscalaFonte(-10);
+            restaurarFonteMenu.Click += (s, e) => DefinirEscalaFonte(100);
+            textoMenu.DropDownItems.Add(aumentarFonteMenu);
+            textoMenu.DropDownItems.Add(diminuirFonteMenu);
+            textoMenu.DropDownItems.Add(restaurarFonteMenu);
+            textoMenu.ForeColor = cooToolStripMenuItem.ForeColor;
+            textoMenu.Font = cooToolStripMenuItem.Font;
+            menuStrip1.Items.Add(textoMenu);
+        }
+
+        private void CapturarFontes(Control controlo)
+        {
+            // Scaling the form font triggers AutoScaleMode.Font and resizes the entire layout.
+            if (controlo != this && controlo != chatHistorico)
+                AdicionarAlvoFonte(controlo.Font, fonte => controlo.Font = fonte);
+
+            var grelha = controlo as DataGridView;
+            if (grelha != null)
+            {
+                CapturarFonte(grelha.DefaultCellStyle);
+                CapturarFonte(grelha.ColumnHeadersDefaultCellStyle);
+                CapturarFonte(grelha.RowHeadersDefaultCellStyle);
+                CapturarFonte(grelha.RowsDefaultCellStyle);
+                CapturarFonte(grelha.AlternatingRowsDefaultCellStyle);
+                foreach (DataGridViewColumn coluna in grelha.Columns)
+                {
+                    CapturarFonte(coluna.DefaultCellStyle);
+                    CapturarFonte(coluna.HeaderCell.Style);
+                }
+            }
+
+            var strip = controlo as ToolStrip;
+            if (strip != null)
+                CapturarFontes(strip.Items);
+
+            foreach (Control filho in controlo.Controls)
+                CapturarFontes(filho);
+        }
+
+        private void CapturarFontes(ToolStripItemCollection itens)
+        {
+            foreach (ToolStripItem item in itens)
+            {
+                AdicionarAlvoFonte(item.Font, fonte => item.Font = fonte);
+                var submenu = item as ToolStripDropDownItem;
+                if (submenu != null && submenu.HasDropDownItems)
+                    CapturarFontes(submenu.DropDownItems);
+            }
+        }
+
+        private void CapturarFonte(DataGridViewCellStyle estilo)
+        {
+            if (estilo.Font != null)
+                AdicionarAlvoFonte(estilo.Font, fonte => estilo.Font = fonte);
+        }
+
+        private void AdicionarAlvoFonte(Font fonteOriginal, Action<Font> definirFonte)
+        {
+            if (fonteOriginal == null)
+                return;
+
+            alvosFonte.Add(escala =>
+            {
+                var fonteEscalada = new Font(
+                    fonteOriginal.FontFamily,
+                    fonteOriginal.Size * escala,
+                    fonteOriginal.Style,
+                    fonteOriginal.Unit,
+                    fonteOriginal.GdiCharSet,
+                    fonteOriginal.GdiVerticalFont);
+                fontesAplicadas.Add(fonteEscalada);
+                definirFonte(fonteEscalada);
+            });
+        }
+
+        private void AlterarEscalaFonte(int variacao)
+        {
+            DefinirEscalaFonte(escalaFontePercentual + variacao);
+        }
+
+        private void Form1_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (!e.Control)
+                return;
+
+            if (e.KeyCode == Keys.Oemplus || e.KeyCode == Keys.Add)
+                AlterarEscalaFonte(10);
+            else if (e.KeyCode == Keys.OemMinus || e.KeyCode == Keys.Subtract)
+                AlterarEscalaFonte(-10);
+            else
+                return;
+
+            e.Handled = true;
+            e.SuppressKeyPress = true;
+        }
+
+        private void DefinirEscalaFonte(int percentual)
+        {
+            escalaFontePercentual = Math.Max(80, Math.Min(150, percentual));
+            AplicarEscalaFonte();
+        }
+
+        private void AplicarEscalaFonte()
+        {
+            foreach (Font fonte in fontesAplicadas)
+                fonte.Dispose();
+            fontesAplicadas.Clear();
+
+            float escala = escalaFontePercentual / 100f;
+            foreach (Action<float> aplicarFonte in alvosFonte)
+                aplicarFonte(escala);
+
+            chatHistorico.ZoomFactor = escala;
+            aumentarFonteMenu.Enabled = escalaFontePercentual < 150;
+            diminuirFonteMenu.Enabled = escalaFontePercentual > 80;
+            restaurarFonteMenu.Enabled = escalaFontePercentual != 100;
+            AtualizarLayoutEscalaFonte();
+            Matriz.Invalidate();
+        }
+
+        private void AtualizarLayoutEscalaFonte()
+        {
+            int topoEtiquetas = TitleBar.Top + menuStrip1.Bottom + 2;
+            label1.Top = topoEtiquetas;
+            label2.Top = topoEtiquetas;
+
+            TitleBar.Height = menuStrip1.Bottom + Math.Max(label1.Height, label2.Height) + 2;
+            Matriz.Top = TitleBar.Bottom + 6;
         }
 
         private void MarcarIdioma()
@@ -126,6 +281,9 @@ namespace ComplyAI
 
         private async Task ObterDocumentosAtivos()
         {
+            if (string.IsNullOrWhiteSpace(projetoNome))
+                return;
+
             try
             {
                 string url = SERVER_URL + "/projects/" +
@@ -503,50 +661,54 @@ namespace ComplyAI
         private void PreencherConflitos(JsonElement matrix)
         {
             conflitosGrid.Rows.Clear();
-            JsonElement rows;
-            if (!matrix.TryGetProperty("Status by section", out rows) ||
-                rows.ValueKind != JsonValueKind.Array)
+            JsonElement requirements;
+            if (!matrix.TryGetProperty("Requirements", out requirements) ||
+                requirements.ValueKind != JsonValueKind.Array)
                 return;
 
-            foreach (JsonElement row in rows.EnumerateArray())
+            foreach (JsonElement requirement in requirements.EnumerateArray())
             {
-                if (row.ValueKind != JsonValueKind.Object)
+                if (requirement.ValueKind != JsonValueKind.Object)
                     continue;
 
-                string estado = LerPropriedade(row, "Status");
-                if (!estado.Contains("Conflict") &&
-                    !estado.Contains("Partial") &&
-                    !estado.Contains("No related"))
-                    continue;
+                string estado = LerPropriedade(requirement, "Status");
+                string its = LerPropriedade(requirement, "IT assessed");
+                string itsSugeridas = LerPropriedade(requirement, "Suggested ITs (index)");
+                if (!string.IsNullOrWhiteSpace(itsSugeridas))
+                    its = string.IsNullOrWhiteSpace(its)
+                        ? itsSugeridas
+                        : its + Environment.NewLine + itsSugeridas;
 
                 int linhaConflito = conflitosGrid.Rows.Add(
-                    LerPropriedade(row, "Section"),
-                    LerPropriedade(row, "Page"),
-                    LerPropriedade(row, "Requirements"),
-                    LerPropriedade(row, "ITs assessed / suggested"),
-                    Idioma.Valor(estado, etiquetasValores),
-                    LerPropriedade(row, "Changes vs previous version"));
-                // o estado original (inglês) é o que se envia ao servidor com a resolução
-                conflitosGrid.Rows[linhaConflito].Cells[4].Tag = estado;
+                    LerPropriedade(requirement, "Section"),
+                    LerPropriedade(requirement, "Page"),
+                    LerPropriedade(requirement, "ID"),
+                    LerPropriedade(requirement, "Requirement"),
+                    its,
+                    TraduzirTipoConflito(estado),
+                    LerPropriedade(requirement, "Recommended action"),
+                    "");
+                // Mantém o valor original para registrar a resolução sem a tradução da interface.
+                conflitosGrid.Rows[linhaConflito].Cells[5].Tag = estado;
             }
+        }
 
-            if (conflitosGrid.Rows.Count == 0 &&
-                matrix.TryGetProperty("Alerts", out JsonElement alerts) &&
-                alerts.ValueKind == JsonValueKind.Array)
+        private string TraduzirTipoConflito(string estado)
+        {
+            switch (estado)
             {
-                foreach (JsonElement alert in alerts.EnumerateArray())
-                {
-                    if (alert.ValueKind != JsonValueKind.Object)
-                        continue;
-
-                    conflitosGrid.Rows.Add(
-                        LerPropriedade(alert, "Title"),
-                        LerPropriedade(alert, "Date"),
-                        Idioma.Valor(LerPropriedade(alert, "Severity"), etiquetasValores),
-                        LerPropriedade(alert, "IT"),
-                        Idioma.Valor(LerPropriedade(alert, "Type"), etiquetasValores),
-                        LerPropriedade(alert, "Action"));
-                }
+                case "Compliant":
+                    return Idioma.T("Conforme");
+                case "Partial – review IT":
+                    return Idioma.T("Lacuna");
+                case "Conflict":
+                    return Idioma.T("Conflito");
+                case "IT stricter than required":
+                    return Idioma.T("IT mais exigente");
+                case "No related IT":
+                    return Idioma.T("Não relacionado");
+                default:
+                    return Idioma.Valor(estado, etiquetasValores);
             }
         }
 
@@ -569,23 +731,16 @@ namespace ComplyAI
                 if (row.ValueKind != JsonValueKind.Object)
                     continue;
 
-                string descricao =
-                    LerPropriedade(row, "Recommended action");
-                if (string.IsNullOrWhiteSpace(descricao))
-                    descricao = LerPropriedade(row, "Analysis");
-                if (string.IsNullOrWhiteSpace(descricao))
-                    descricao = LerPropriedade(row, "IT evidence");
-                if (string.IsNullOrWhiteSpace(descricao))
-                    descricao = LerPropriedade(row, "Requirement");
-
-                if (string.IsNullOrWhiteSpace(descricao))
+                string itsAvaliadas = LerPropriedade(row, "IT assessed");
+                string itsSugeridas = LerPropriedade(row, "Suggested ITs (index)");
+                if (string.IsNullOrWhiteSpace(itsAvaliadas) &&
+                    string.IsNullOrWhiteSpace(itsSugeridas))
                     continue;
 
-                int instructionRow = instrucoesGrid.Rows.Add(
+                instrucoesGrid.Rows.Add(
                     LerPropriedade(row, "ID"),
-                    descricao);
-                instrucoesGrid.Rows[instructionRow].Tag =
-                    LerPropriedade(row, "ID");
+                    itsAvaliadas,
+                    itsSugeridas);
             }
         }
 
@@ -615,8 +770,14 @@ namespace ComplyAI
         private void button2_Click(object sender, EventArgs e) { WindowState = FormWindowState.Minimized; }
         private void button3_Click(object sender, EventArgs e)
         {
-            WindowState = WindowState == FormWindowState.Maximized
-                ? FormWindowState.Normal : FormWindowState.Maximized;
+            if (WindowState == FormWindowState.Maximized)
+            {
+                WindowState = FormWindowState.Normal;
+                return;
+            }
+
+            MaximizedBounds = Screen.FromControl(this).WorkingArea;
+            WindowState = FormWindowState.Maximized;
         }
 
         private void TitleBar_MouseDown(object sender, MouseEventArgs e)
@@ -1057,10 +1218,11 @@ namespace ComplyAI
                 return;
             }
 
+            conflitosGrid.EndEdit();
             var resolutions = new List<object>();
             foreach (DataGridViewRow row in conflitosGrid.Rows)
             {
-                string resolution = row.Cells[5].Value as string ?? "";
+                string resolution = row.Cells[7].Value as string ?? "";
                 if (string.IsNullOrWhiteSpace(resolution))
                     continue;
 
@@ -1068,9 +1230,10 @@ namespace ComplyAI
                 {
                     section = row.Cells[0].Value as string,
                     page = row.Cells[1].Value as string,
-                    requirements = row.Cells[2].Value as string,
-                    it_assessed = row.Cells[3].Value as string,
-                    status = row.Cells[4].Tag as string ?? row.Cells[4].Value as string,
+                    requirement_id = row.Cells[2].Value as string,
+                    requirements = row.Cells[3].Value as string,
+                    it_assessed = row.Cells[4].Value as string,
+                    status = row.Cells[5].Tag as string ?? row.Cells[5].Value as string,
                     resolution = resolution
                 });
             }
@@ -1117,6 +1280,13 @@ namespace ComplyAI
                         await response.Content.ReadAsStringAsync()))
                     {
                         int saved = result.RootElement.GetProperty("resolutions_saved").GetInt32();
+                        if (saved != resolutions.Count)
+                            throw new InvalidOperationException(
+                                String.Format(
+                                    Idioma.T("O servidor salvou {0} de {1} resoluções."),
+                                    saved,
+                                    resolutions.Count));
+
                         MessageBox.Show(
                             saved + Idioma.T(" resolução(ões) enviada(s) ao servidor."),
                             Idioma.T("Resolução de conflitos"),
@@ -1163,30 +1333,6 @@ namespace ComplyAI
                 });
         }
 
-        private void instrucoesGrid_CellEndEdit(
-            object sender,
-            DataGridViewCellEventArgs e)
-        {
-            if (e.RowIndex < 0)
-                return;
-
-            DataGridViewRow row = instrucoesGrid.Rows[e.RowIndex];
-            string instructionId = row.Tag == null
-                ? "row-" + e.RowIndex
-                : row.Tag.ToString();
-            int key;
-            if (!int.TryParse(instructionId, out key))
-                key = e.RowIndex + 100000;
-
-            string action = row.Cells[1].Value as string ?? "";
-            alteracoesInstrucoes[key] =
-                JsonSerializer.Serialize(new
-                {
-                    instruction = instructionId,
-                    action = action
-                });
-        }
-
         private async void enviarAlteracoesToolStripMenuItem_Click(
             object sender,
             EventArgs e)
@@ -1201,8 +1347,7 @@ namespace ComplyAI
                 return;
             }
 
-            if (alteracoesRequisitos.Count == 0 &&
-                alteracoesInstrucoes.Count == 0)
+            if (alteracoesRequisitos.Count == 0)
             {
                 MessageBox.Show(
                     Idioma.T("Não existem alterações pendentes."),
@@ -1215,8 +1360,7 @@ namespace ComplyAI
             var payload = JsonSerializer.Serialize(new
             {
                 updated_by = Environment.UserName,
-                requirements = alteracoesRequisitos,
-                instructions = alteracoesInstrucoes
+                requirements = alteracoesRequisitos
             });
 
             try
@@ -1241,7 +1385,6 @@ namespace ComplyAI
                 }
 
                 alteracoesRequisitos.Clear();
-                alteracoesInstrucoes.Clear();
                 MessageBox.Show(
                     Idioma.T("Alterações enviadas ao servidor."),
                     Idioma.T("Alterações"),

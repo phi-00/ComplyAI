@@ -51,6 +51,93 @@ namespace ComplyAI
             AplicarIdioma();
             Idioma.Mudou += Idioma_Mudou;
             FormClosed += (s, e) => Idioma.Mudou -= Idioma_Mudou;
+
+            // O conteúdo da página inicial foi desenhado para 900 x 550: fica centrado quando a janela é maior
+            // (maximizada, ou depois de ter mostrado um projeto, que precisa de mais espaço)
+            foreach (Control c in Controls)
+                if (c != barraSuperior)
+                    posicoesInicio[c] = c.Location;
+            Resize += (s, e) => CentrarConteudoInicio();
+        }
+
+        private readonly Dictionary<Control, Point> posicoesInicio = new Dictionary<Control, Point>();
+
+        private void CentrarConteudoInicio()
+        {
+            int dx = Math.Max(0, (ClientSize.Width - 900) / 2);
+            int dy = Math.Max(0, (ClientSize.Height - 550) / 2);
+            foreach (var posicao in posicoesInicio)
+                posicao.Key.Location = new Point(posicao.Value.X + dx, posicao.Value.Y + dy);
+        }
+
+        // ---- Uma só janela: o projeto abre dentro desta janela, no lugar da página inicial ----------------------
+        private Form1 projetoAberto;
+
+        private void MostrarProjeto(string projetoPath)
+        {
+            FecharProjeto();
+            timerLigacao?.Stop();
+
+            var form = new Form1(projetoPath)
+            {
+                TopLevel = false,
+                FormBorderStyle = FormBorderStyle.None,
+                Dock = DockStyle.Fill
+            };
+            form.VoltarAoInicio += (s, e) => MostrarInicio();
+
+            SuspendLayout();
+            foreach (Control c in Controls)
+                c.Visible = false;
+            if (WindowState == FormWindowState.Normal)
+            {
+                // cresce até ao tamanho da janela do projeto, à volta do mesmo centro, sem sair do ecrã
+                Rectangle area = Screen.FromControl(this).WorkingArea;
+                int largura = Math.Min(Math.Max(Width, form.Width), area.Width);
+                int altura = Math.Min(Math.Max(Height, form.Height), area.Height);
+                int x = Left + Width / 2 - largura / 2;
+                int y = Top + Height / 2 - altura / 2;
+                x = Math.Max(area.Left, Math.Min(x, area.Right - largura));
+                y = Math.Max(area.Top, Math.Min(y, area.Bottom - altura));
+                Bounds = new Rectangle(x, y, largura, altura);
+            }
+            Controls.Add(form);
+            ResumeLayout();
+
+            projetoAberto = form;
+            form.Show();
+        }
+
+        private void MostrarInicio()
+        {
+            FecharProjeto();
+            foreach (Control c in Controls)
+                c.Visible = true;
+            lstProjetos.ClearSelected(); // para se poder voltar a abrir o mesmo projeto
+            timerLigacao?.Start();
+        }
+
+        private void FecharProjeto()
+        {
+            if (projetoAberto == null)
+                return;
+            Form1 form = projetoAberto;
+            projetoAberto = null;
+            Controls.Remove(form);
+            form.Close();
+            form.Dispose();
+        }
+
+        // Maximizar sem tapar a barra de tarefas (a janela não tem moldura); usado também pela barra do projeto
+        public void AlternarMaximizar()
+        {
+            if (WindowState == FormWindowState.Maximized)
+            {
+                WindowState = FormWindowState.Normal;
+                return;
+            }
+            MaximizedBounds = Screen.FromControl(this).WorkingArea;
+            WindowState = FormWindowState.Maximized;
         }
 
         private readonly Button btnPt, btnEn;
@@ -233,8 +320,7 @@ namespace ComplyAI
 
         private void btnMaximizar_Click(object sender, EventArgs e)
         {
-            WindowState = WindowState == FormWindowState.Maximized
-                ? FormWindowState.Normal : FormWindowState.Maximized;
+            AlternarMaximizar();
         }
 
         private void btnFechar_Click(object sender, EventArgs e)
@@ -370,12 +456,8 @@ namespace ComplyAI
                     response.EnsureSuccessStatusCode();
                 }
 
-                // Abrir Form1
-                Form1 form = new Form1(projetoPath);
-
-                form.Show();
-
-                this.Hide();
+                // Abrir o projeto nesta mesma janela
+                MostrarProjeto(projetoPath);
             }
             catch (Exception ex)
             {

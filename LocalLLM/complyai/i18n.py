@@ -365,7 +365,7 @@ LABELS = {k: {"pt": v} for k, v in {
     "new": "novo", "changed": "alterado",
     # sheet names and headers
     "Status by section": "Estado por secção", "Requirements": "Requisitos", "Alerts": "Alertas",
-    "Section": "Secção", "Page": "Página", "ITs assessed / suggested": "ITs avaliadas / sugeridas",
+    "Section": "Secção", "Page": "Página", "ITs assessed": "ITs avaliadas",
     "Status": "Estado", "Changes vs previous version": "Alterações face à versão anterior", "ID": "ID",
     "Requirement": "Requisito", "Original text": "Texto original", "Category": "Categoria",
     "Obligation": "Obrigação", "Parameters": "Parâmetros", "Change": "Alteração",

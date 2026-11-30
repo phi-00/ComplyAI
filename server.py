@@ -27,8 +27,37 @@ from complyai.export import export_matrix
 from complyai.store import Store
 from complyai import chat, config, engine, i18n, llm
 
-from extrator.docling_converter import convert_pdf_to_docling_json, save_paragraphs
-from complyai.docling_adapter import parse_docling, parse_paragraphs
+from complyai.parser import parse_pdf
+
+# Abaixo disto (caracteres de texto em todo o documento) o PDF é tratado como digitalizado, sem camada de texto.
+MIN_TEXTO_PDF = 200
+
+
+def tem_camada_texto(pdf_path, minimo_por_pagina=30):
+    """Um PDF digital curto (um formulário de uma página) também tem pouco texto depois de o leitor tirar cabeçalho e
+    rodapé, mas tem camada de texto: não vai ao OCR. Só um PDF digitalizado (quase sem texto em todas as páginas)
+    vai. 2026-11-29: o anexo WI 3069-11 A3 (324 caracteres) ia ao Docling e o texto lido já não era o guardado."""
+    import fitz
+    with fitz.open(pdf_path) as pdf:
+        caracteres = sum(len(pagina.get_text().strip()) for pagina in pdf)
+        return caracteres >= minimo_por_pagina * max(1, len(pdf))
+
+
+def ler_pdf(pdf_path, folder):
+    """PDF -> ParsedDocument. Usa o leitor do motor (complyai/parser.py), o mesmo com que foram feitas todas as
+    análises e medições: o mesmo PDF dá sempre o mesmo texto, por isso um documento já carregado não é visto como
+    uma nova versão, e as tabelas por cliente, o índice do PDF e a remoção de cabeçalhos/rodapés são aproveitados.
+    Só um PDF digitalizado (sem camada de texto, que o leitor não consegue ler) passa pelo extrator Docling, que
+    faz OCR; o Docling só é importado nesse caso."""
+    parsed = parse_pdf(pdf_path)
+    if sum(len(c.get("text") or "") for c in parsed.get("chunks", [])) >= MIN_TEXTO_PDF or tem_camada_texto(pdf_path):
+        return parsed
+    from extrator.docling_converter import convert_pdf_to_docling_json, save_paragraphs
+    from complyai.docling_adapter import parse_paragraphs
+    stem = Path(pdf_path).stem
+    docling_json = convert_pdf_to_docling_json(str(pdf_path), Path(folder) / "extracted" / f"{stem}.json")
+    docling_json_par = save_paragraphs(docling_json, Path(folder) / "paragraphs" / f"{stem}.json")
+    return parse_paragraphs(docling_json_par, Path(pdf_path).name)
 
 
 def request_lang():
@@ -86,6 +115,9 @@ def ensure_manual_overrides(store):
 
 
 def get_client_dir(client):
+    # files/ITs/ guarda as ITs, não é um projeto
+    if secure_filename(client) == "ITs":
+        return None
     path = os.path.join(FILES_DIR, secure_filename(client))
     return path if os.path.isdir(path) else None
 
@@ -112,76 +144,402 @@ def excel_to_dict(path):
     return output
     
 
-@app.route("/files/<client>/requirements_pdf", methods=["POST"])
-def receive_pdf_to_extractor(client):
-    folder = get_client_dir(client)
-    if folder is None:
-        return jsonify({"error": f"Cliente '{client}' não existe"}), 404
-    
-    file = request.files.get("file")
-    if file is None or file.filename == "":
-        return jsonify({"error": "Nenhum ficheiro PDF foi enviado"}), 400
-    
-    name = secure_filename(file.filename)
-    pdf_path = os.path.join(folder, name)
-    file.save(pdf_path)
+# ------------------------------------------------------------------------------------------------------------------
+# Procura de ficheiros novos. No servidor:
+#   files/<projeto>/  PDF dos clientes de cada projeto (também em subpastas);
+#   files/ITs/        PDF das ITs do LEONI (e anexos) e os índices de ITs (WI_Indice / IC_Indice .xlsx).
+# O servidor procura periodicamente (COMPLYAI_SCAN_MINUTES, 0 = desligado) e quando a aplicação pede (botão "Procurar
+# ficheiros novos"): primeiro files/ITs/, depois o(s) projeto(s). Um ficheiro novo ou alterado é lido e analisado:
+#   - PDF de cliente: engine.ingest_csr (o mesmo conteúdo já analisado não é refeito; outra versão de um documento
+#     substitui a anterior e as diferenças ficam como alertas);
+#   - PDF de IT: engine.ingest_it SEM a verificação dos requisitos (rápido); a IT fica "por verificar";
+#   - índice de ITs: catalog.load_index (títulos de todas as ITs).
+# Verificação dos requisitos com ITs novas / atualizadas (engine.reassess_for_new_its: só os requisitos que passam a ver
+# outras ITs e os ligados a uma IT atualizada; pode levar de minutos a mais de uma hora): só quando a aplicação pede
+# ("Verificar documentos com ITs novas") ou de noite (COMPLYAI_RECHECK_AT, por omissão 02:00; vazio = desligado), para
+# uma IT nova nunca começar uma hora de trabalho na placa gráfica a meio do dia.
+# Cada ficheiro visto fica na tabela scanned_files (tamanho, data, sha256, documento): só se leem de novo os ficheiros
+# cujo tamanho ou data mudaram. Um trabalho de cada vez (scan_lock: a análise usa a placa gráfica); um trabalho
+# interrompido (falha de energia) é retomado no seguinte.
+# ------------------------------------------------------------------------------------------------------------------
+SCAN_MINUTES = float(os.getenv("COMPLYAI_SCAN_MINUTES", "10"))
+SCAN_FIRST_DELAY = 30            # segundos entre o arranque do servidor e a primeira procura periódica
+SCAN_SKIP_DIRS = {"extracted", "paragraphs"}   # saídas do extrator Docling, não são documentos
+SCAN_MAX_ATTEMPTS = 3            # um ficheiro que falha é tentado de novo nas procuras seguintes até 3 vezes
+                                 # (o botão tenta sempre)
+SCAN_RESULTS_CHANGED = ("new", "new version", "resumed")
+ITS_DIR_NAME = "ITs"             # files/ITs/: não é um projeto
+ITS_KEY = "@ITs"                 # "projeto" das ITs na tabela scanned_files
+RECHECK_AT = os.getenv("COMPLYAI_RECHECK_AT", "02:00").strip()
+scan_lock = threading.Lock()
+scan_current = {"job_id": None, "project": None}
+recheck_state = {"last_night": None}
 
-    job_id = str(uuid.uuid4())
 
-    def process_pdf():
+def its_dir():
+    return os.path.join(FILES_DIR, ITS_DIR_NAME)
+
+
+def ensure_scanned_files(store):
+    store.db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS scanned_files (
+            project TEXT NOT NULL,
+            path TEXT NOT NULL,
+            size INTEGER,
+            mtime REAL,
+            sha256 TEXT,
+            doc_id INTEGER,
+            result TEXT,
+            error TEXT,
+            attempts INTEGER DEFAULT 0,
+            scanned_at TEXT,
+            PRIMARY KEY(project, path)
+        )
+        """
+    )
+    # ITs carregadas pela procura e ainda não verificadas com os requisitos (kind = new / updated)
+    store.db.execute(
+        """
+        CREATE TABLE IF NOT EXISTS pending_it_recheck (
+            code TEXT PRIMARY KEY,
+            doc_id INTEGER,
+            kind TEXT,
+            file TEXT,
+            added_at TEXT
+        )
+        """
+    )
+    store.db.execute("CREATE TABLE IF NOT EXISTS server_state (key TEXT PRIMARY KEY, value TEXT)")
+    store.commit()
+
+
+def _sha256(path):
+    import hashlib
+    digest = hashlib.sha256()
+    with open(path, "rb") as file:
+        for block in iter(lambda: file.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def folder_files(folder, suffixes=(".pdf",)):
+    folder = Path(folder)
+    return [path for path in sorted(folder.rglob("*"))
+            if path.is_file() and path.suffix.lower() in suffixes
+            and not SCAN_SKIP_DIRS.intersection(path.relative_to(folder).parts[:-1])]
+
+
+def _job_update(job_id, **values):
+    if job_id:
+        with processing_jobs_lock:
+            processing_jobs.setdefault(job_id, {}).update(values)
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def scan_folder(key, folder, files, process, job_id=None, force=False, label=""):
+    """Lê os ficheiros novos / alterados de uma pasta com process(store, path) -> (result, doc_id). Devolve um
+    resultado por ficheiro lido (os que não mudaram não aparecem)."""
+    folder = Path(folder)
+    store = Store()
+    ensure_scanned_files(store)
+    results = []
+    for n, path in enumerate(files):
+        rel = path.relative_to(folder).as_posix()
+        stat = path.stat()
+        row = store.one("SELECT * FROM scanned_files WHERE project=? AND path=?", (key, rel))
+        retry = row is not None and row["result"] == "failed" and (force or (row["attempts"] or 0) < SCAN_MAX_ATTEMPTS)
+        if row and row["size"] == stat.st_size and row["mtime"] == stat.st_mtime and not retry:
+            continue
+        sha = _sha256(path)
+        if row and row["sha256"] == sha and not retry:   # só a data mudou (ficheiro copiado de novo)
+            store.db.execute("UPDATE scanned_files SET size=?, mtime=? WHERE project=? AND path=?",
+                             (stat.st_size, stat.st_mtime, key, rel))
+            store.commit()
+            continue
+        attempts = ((row["attempts"] or 0) if row and row["sha256"] == sha else 0) + 1
+        _job_update(job_id, current=label + rel, progress=5 + int(90 * n / max(1, len(files))))
+        doc_id, error = None, None
         try:
-            with processing_jobs_lock:
-                processing_jobs[job_id] = {"status": "processing", "progress": 10}
+            result, doc_id = process(store, path)
+        except Exception as e:
+            result, error = "failed", str(e)
+            app.logger.exception("scan %s/%s failed", key, rel)
+        store.db.execute(
+            """
+            INSERT INTO scanned_files (project, path, size, mtime, sha256, doc_id, result, error, attempts, scanned_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(project, path) DO UPDATE SET size=excluded.size, mtime=excluded.mtime,
+                sha256=excluded.sha256, doc_id=COALESCE(excluded.doc_id, scanned_files.doc_id),
+                result=excluded.result, error=excluded.error, attempts=excluded.attempts,
+                scanned_at=excluded.scanned_at
+            """,
+            (key, rel, stat.st_size, stat.st_mtime, sha, doc_id, result, error, attempts, _now()),
+        )
+        store.commit()
+        results.append({"file": label + rel, "path": str(path.resolve()), "result": result, "doc_id": doc_id,
+                        "error": error})
+        _job_update(job_id, results=list(results))
+    return results
 
-            docling_json = convert_pdf_to_docling_json(
-                pdf_path,
-                Path(folder) / "extracted" / f"{Path(name).stem}.json",
-            )
-            with processing_jobs_lock:
-                processing_jobs[job_id]["progress"] = 35
 
-            docling_json_par = save_paragraphs(
-                docling_json,
-                Path(folder) / "paragraphs" / f"{Path(name).stem}.json",
-            )
-            with processing_jobs_lock:
-                processing_jobs[job_id]["progress"] = 55
+def _ingest_result(res):
+    return {"ok": "new version" if res.get("superseded_docs") or res.get("superseded") else "new",
+            "resumed": "resumed", "skipped": "already analysed"}.get(res.get("status"), str(res.get("status")))
 
-            parsed = parse_paragraphs(docling_json_par, name)
-            with processing_jobs_lock:
-                processing_jobs[job_id]["progress"] = 75
 
-            store = Store()
-            res = engine.ingest_csr(store, parsed, client=client)
-            if res.get("status") not in ("ok", "resumed", "skipped"):
-                raise RuntimeError("Ingestão não concluída")
-            with processing_jobs_lock:
-                processing_jobs[job_id]["progress"] = 90
+def scan_project(client, job_id=None, force=False):
+    """PDF dos clientes da pasta do projeto: new / new version / resumed (analisado), already analysed (o mesmo
+    conteúdo já estava na base de dados), failed."""
+    folder = get_client_dir(client)
+
+    def process(store, path):
+        res = engine.ingest_csr(store, ler_pdf(path, folder), client=client)
+        result = _ingest_result(res)
+        if result in SCAN_RESULTS_CHANGED and res.get("doc_id"):
             # modo inglês / português: traduz os textos novos para as duas línguas (COMPLYAI_BILINGUAL=0 desliga)
             i18n.after_processing(store, res["doc_id"])
+        return result, res.get("doc_id")
 
-            with processing_jobs_lock:
-                processing_jobs[job_id].update({
-                    "status": "completed",
-                    "progress": 100,
-                    "client": client,
-                    "filename": name,
-                    "doc_id": res["doc_id"],
-                })
-        except Exception as e:
-            with processing_jobs_lock:
-                processing_jobs[job_id].update({
-                    "status": "failed",
-                    "progress": 100,
-                    "error": str(e),
-                })
+    return scan_folder(client, folder, folder_files(folder), process, job_id, force)
 
-    threading.Thread(target=process_pdf, daemon=True).start()
-    return jsonify({
-        "status": "accepted",
-        "job_id": job_id,
-        "message": "O PDF foi recebido e está a ser processado",
-    }), 202
+
+def scan_its(job_id=None, force=False):
+    """files/ITs/: índices de ITs (títulos) e PDF das ITs. Uma IT nova / atualizada é carregada sem verificar os
+    requisitos e fica na lista pending_it_recheck."""
+    folder = its_dir()
+    if not os.path.isdir(folder):
+        return []
+    from complyai.catalog import load_index
+
+    def process_index(store, path):
+        try:
+            n = load_index(store, path)
+        except ValueError:          # folha Excel que não é um índice de ITs
+            return "not an IT index", None
+        return f"IT index: {n} ITs", None
+
+    def process_it(store, path):
+        # replace=True: com a MESMA versão de uma IT já carregada (o mesmo ficheiro lido de outra maneira, ou o LEONI
+        # mudou o texto sem mudar a versão) a IT é substituída no mesmo documento, sem "nova versão" nem alerta
+        # IT_UPDATED; com outra versão é uma nova versão normal
+        res = engine.ingest_it(store, ler_pdf(path, folder), recheck=False, replace=True)
+        result = "re-read (same version)" if res.get("status") == "replaced" else _ingest_result(res)
+        if result == "re-read (same version)":
+            store.db.execute(
+                "INSERT OR REPLACE INTO pending_it_recheck (code, doc_id, kind, file, added_at) VALUES (?, ?, ?, ?, ?)",
+                (res["code"], res["doc_id"], "updated", path.name, _now()))
+            store.commit()
+            i18n.after_processing(store)
+        if result in SCAN_RESULTS_CHANGED and res.get("doc_id"):
+            store.db.execute(
+                "INSERT OR REPLACE INTO pending_it_recheck (code, doc_id, kind, file, added_at) VALUES (?, ?, ?, ?, ?)",
+                (res["code"], res["doc_id"], "updated" if result == "new version" else "new", path.name, _now()))
+            store.commit()
+            i18n.after_processing(store)
+        return result, res.get("doc_id")
+
+    indexes = [p for p in folder_files(folder, (".xlsx", ".xls")) if "indice" in p.name.lower()]
+    results = scan_folder(ITS_KEY, folder, indexes, process_index, job_id, force, label=ITS_DIR_NAME + "/")
+    return results + scan_folder(ITS_KEY, folder, folder_files(folder), process_it, job_id, force,
+                                 label=ITS_DIR_NAME + "/")
+
+
+def run_scan(projects, job_id=None, force=False):
+    """Uma procura: files/ITs/ e depois os projetos. Quem chama já tem scan_lock."""
+    _job_update(job_id, status="processing", progress=2, results=[])
+    results = []
+    try:
+        with processing_jobs_lock:
+            scan_current.update(job_id=job_id, project=ITS_DIR_NAME)
+        results += [dict(r, project=ITS_DIR_NAME) for r in scan_its(job_id, force)]
+        for client in projects:
+            if get_client_dir(client) is None:
+                continue
+            with processing_jobs_lock:
+                scan_current.update(job_id=job_id, project=client)
+            results += [dict(r, project=client) for r in scan_project(client, job_id, force)]
+        changed = [r for r in results if r["result"] in SCAN_RESULTS_CHANGED and r["project"] != ITS_DIR_NAME]
+        store = Store()
+        ensure_scanned_files(store)
+        _job_update(job_id, status="completed", progress=100, current=None, results=results,
+                    processed=len(changed), failed=sum(r["result"] == "failed" for r in results),
+                    its_pending=store.one("SELECT COUNT(*) AS n FROM pending_it_recheck")["n"],
+                    doc_id=changed[-1]["doc_id"] if changed else None)
+    except Exception as e:
+        app.logger.exception("scan failed")
+        _job_update(job_id, status="failed", progress=100, error=str(e), results=results)
+    finally:
+        with processing_jobs_lock:
+            scan_current.update(job_id=None, project=None)
+    return results
+
+
+def run_recheck(job_id=None):
+    """Verifica os requisitos de todos os documentos com as ITs por verificar. Quem chama já tem scan_lock."""
+    _job_update(job_id, status="processing", progress=2)
+    with processing_jobs_lock:
+        scan_current.update(job_id=job_id, project="recheck")
+    try:
+        store = Store()
+        ensure_scanned_files(store)
+        pending = [dict(r) for r in store.q("SELECT * FROM pending_it_recheck ORDER BY added_at")]
+        started = _now()
+        updated = [p["code"] for p in pending if p["kind"] == "updated"]
+
+        def progress(doc_id, i, n):
+            doc = store.one("SELECT code FROM documents WHERE id=?", (doc_id,))
+            _job_update(job_id, current=f"doc {doc_id} {doc['code'] if doc else ''}", progress=5 + int(90 * i / max(1, n)))
+
+        done = engine.reassess_for_new_its(store, updated_codes=updated, progress=progress)
+        for doc_id, n in done.items():
+            if n:
+                i18n.after_processing(store, doc_id)
+        # só sai da lista o que já estava antes de começar (uma IT carregada entretanto fica para a próxima)
+        store.db.execute("DELETE FROM pending_it_recheck WHERE added_at <= ?", (started,))
+        store.db.execute("INSERT OR REPLACE INTO server_state (key, value) VALUES ('last_recheck', ?)", (_now(),))
+        store.commit()
+        _job_update(job_id, status="completed", progress=100, current=None, its=[p["code"] for p in pending],
+                    requirements=sum(done.values()), documents={str(k): v for k, v in done.items()})
+    except Exception as e:
+        app.logger.exception("recheck failed")
+        _job_update(job_id, status="failed", progress=100, error=str(e))
+    finally:
+        with processing_jobs_lock:
+            scan_current.update(job_id=None, project=None)
+
+
+def _new_job(kind, trigger, project=None):
+    job_id = str(uuid.uuid4())
+    with processing_jobs_lock:
+        processing_jobs[job_id] = {"status": "processing", "progress": 0, "kind": kind, "project": project,
+                                   "trigger": trigger}
+    return job_id
+
+
+def all_projects():
+    return sorted(name for name in os.listdir(FILES_DIR)
+                  if os.path.isdir(os.path.join(FILES_DIR, name)) and name != ITS_DIR_NAME)
+
+
+def periodic_scan():
+    import time
+    time.sleep(SCAN_FIRST_DELAY)
+    while True:
+        if scan_lock.acquire(blocking=False):
+            try:
+                run_scan(all_projects(), _new_job("scan", "periodic"))
+            except Exception:
+                app.logger.exception("periodic scan failed")
+            finally:
+                scan_lock.release()
+        time.sleep(SCAN_MINUTES * 60)
+
+
+RECHECK_WINDOW_HOURS = 3   # só começa nas 3 horas a seguir a COMPLYAI_RECHECK_AT (um servidor ligado à tarde não
+                           # começa logo)
+
+
+def nightly_recheck():
+    """À hora COMPLYAI_RECHECK_AT (hora local), uma vez por noite, se houver ITs por verificar."""
+    import time
+    hour, minute = (int(x) for x in RECHECK_AT.split(":"))
+    while True:
+        time.sleep(60)
+        try:
+            now = datetime.now()
+            start = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            if not 0 <= (now - start).total_seconds() < RECHECK_WINDOW_HOURS * 3600 \
+                    or recheck_state["last_night"] == now.date():
+                continue
+            store = Store()
+            ensure_scanned_files(store)
+            if not store.one("SELECT COUNT(*) AS n FROM pending_it_recheck")["n"]:
+                continue
+            with scan_lock:                 # espera pela procura que estiver a correr
+                recheck_state["last_night"] = now.date()
+                run_recheck(_new_job("recheck", "nightly"))
+        except Exception:
+            app.logger.exception("nightly recheck failed")
+
+
+def _start_job(kind, project, work):
+    """Começa um trabalho da aplicação; se já houver um a correr devolve esse (a aplicação acompanha-o)."""
+    if not scan_lock.acquire(blocking=False):
+        with processing_jobs_lock:
+            running = dict(scan_current)
+            kind_running = processing_jobs.get(running["job_id"] or "", {}).get("kind")
+        return jsonify({"status": "running", "job_id": running["job_id"], "project": running["project"],
+                        "kind": kind_running}), 202
+    job_id = _new_job(kind, "app", project)
+
+    def run():
+        try:
+            work(job_id)
+        finally:
+            scan_lock.release()
+
+    threading.Thread(target=run, daemon=True).start()
+    return jsonify({"status": "accepted", "job_id": job_id, "kind": kind}), 202
+
+
+@app.route("/projects/<client>/scan", methods=["POST"])
+def scan_project_files(client):
+    """Botão da aplicação: procura agora ficheiros novos / alterados em files/ITs/ e na pasta do projeto (e tenta de
+    novo os que falharam)."""
+    if get_client_dir(client) is None:
+        return jsonify({"error": f"Projeto '{client}' não existe"}), 404
+    return _start_job("scan", client, lambda job_id: run_scan([client], job_id, force=True))
+
+
+@app.route("/projects/<client>/scan", methods=["GET"])
+def scan_status(client):
+    """Estado da procura para a aplicação: se está a correr e quando foi analisado pela última vez um documento deste
+    projeto (a aplicação recarrega quando isto muda, também depois de uma procura periódica ou da verificação)."""
+    if get_client_dir(client) is None:
+        return jsonify({"error": f"Projeto '{client}' não existe"}), 404
+    store = Store(config.DB_PATH)
+    ensure_scanned_files(store)
+    marks = ", ".join("?" for _ in SCAN_RESULTS_CHANGED)
+    last = store.one(f"SELECT MAX(scanned_at) AS at FROM scanned_files WHERE project=? AND result IN ({marks})",
+                     (client, *SCAN_RESULTS_CHANGED))
+    recheck = store.one("SELECT value FROM server_state WHERE key='last_recheck'")
+    changes = [v for v in ((last["at"] if last else None), (recheck["value"] if recheck else None)) if v]
+    with processing_jobs_lock:
+        running = dict(scan_current)
+    return jsonify({"project": client, "running": running["project"] in (client, ITS_DIR_NAME, "recheck"),
+                    "job_id": running["job_id"], "last_change": max(changes) if changes else None,
+                    "scan_minutes": SCAN_MINUTES})
+
+
+@app.route("/its", methods=["GET"])
+def its_status():
+    """ITs: as carregadas (código, título, ficheiro no servidor), as que esperam pela verificação dos requisitos e o
+    estado da verificação."""
+    store = Store(config.DB_PATH)
+    ensure_scanned_files(store)
+    its = []
+    for d in store.q("SELECT id, code, title, version, source_file, ingested_at FROM documents "
+                     "WHERE kind='IT' AND status='active' ORDER BY code"):
+        its.append({**dict(d), "path": chat.it_file(store, d["code"], project_dir=its_dir())})
+    last = store.one("SELECT value FROM server_state WHERE key='last_recheck'")
+    with processing_jobs_lock:
+        running = dict(scan_current)
+    return jsonify({"its": its, "folder": str(Path(its_dir()).resolve()),
+                    "pending": [dict(r) for r in store.q("SELECT code, kind, file, added_at FROM pending_it_recheck "
+                                                         "ORDER BY added_at")],
+                    "recheck_running": running["project"] == "recheck", "job_id": running["job_id"],
+                    "last_recheck": last["value"] if last else None, "recheck_at": RECHECK_AT or None})
+
+
+@app.route("/its/recheck", methods=["POST"])
+def its_recheck():
+    """Botão da aplicação "Verificar documentos com ITs novas": compara de novo os requisitos de todos os projetos
+    com as ITs por verificar (pode demorar de minutos a mais de uma hora)."""
+    return _start_job("recheck", None, run_recheck)
 
 
 @app.route("/jobs/<job_id>", methods=["GET"])
@@ -257,6 +615,9 @@ def get_project_documents(client):
     lang = request_lang()
     if lang:
         documents = i18n.View(store, lang).rows("documents", documents, cols=("title",))
+    # caminho completo do PDF no servidor (a aplicação mostra-o ao passar o rato pelo título)
+    for document in documents:
+        document["path"] = chat.doc_file(store, document, project_dir=str(folder))
     return jsonify({
         "project": client,
         "documents": documents,
@@ -648,15 +1009,7 @@ def refresh_document(client, doc_id):
                     raise RuntimeError("Ficheiro PDF original não encontrado")
                 pdf_path = possible[0]
 
-            docling_json = convert_pdf_to_docling_json(
-                str(pdf_path),
-                Path(folder) / "extracted" / f"{pdf_path.stem}.json",
-            )
-            docling_json_par = save_paragraphs(
-                docling_json,
-                Path(folder) / "paragraphs" / f"{pdf_path.stem}.json",
-            )
-            parsed = parse_paragraphs(docling_json_par, pdf_path.name)
+            parsed = ler_pdf(pdf_path, folder)
             with processing_jobs_lock:
                 processing_jobs[job_id]["progress"] = 70
             store = Store()
@@ -730,8 +1083,16 @@ def get_matrix(client, doc_id):
             # com este mapa na língua pedida ({} em inglês)
             lang = request_lang()
             value_labels = {en: tr[lang] for en, tr in i18n.LABELS.items() if lang in tr and len(en) <= 40}
+            # Caminhos no servidor para o rato: cada código de IT escrito na matriz (tal como está escrito; "" = o
+            # LEONI não forneceu o ficheiro, só o título está no índice) e o PDF do próprio documento
+            texts = [cell for sheet in matrix_data.values() for row in sheet
+                     for cell in (row if isinstance(row, list) else row.values()) if isinstance(cell, str)]
+            project_dir = get_client_dir(client)
+            document = store.one("SELECT id, source_file FROM documents WHERE id=?", (doc_id,))
             return jsonify({"client": client, "doc_id": doc_id, "matrix": matrix_data,
-                            "value_labels": value_labels})
+                            "value_labels": value_labels,
+                            "file_paths": chat.file_mentions(store, texts, project_dir),
+                            "document_path": chat.doc_file(store, document, project_dir)})
         
         with open(output, "rb") as file:
                 data = io.BytesIO(file.read())
@@ -752,7 +1113,7 @@ def get_projects():
 
         path = os.path.join(FILES_DIR, name)
 
-        if os.path.isdir(path):
+        if os.path.isdir(path) and name != ITS_DIR_NAME:
             projects.append(name)
 
     projects.sort()
@@ -856,6 +1217,10 @@ def project_loaded(client):
 
 def run_server():
     llm.check()
+    if SCAN_MINUTES > 0:
+        threading.Thread(target=periodic_scan, daemon=True).start()
+    if RECHECK_AT:
+        threading.Thread(target=nightly_recheck, daemon=True).start()
     app.run(host="0.0.0.0", port=PORT, debug=False, use_reloader=False)
 
 #threading.Thread(target=run_server, daemon=True).start()

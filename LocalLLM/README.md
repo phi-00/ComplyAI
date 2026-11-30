@@ -90,8 +90,42 @@ mode, is in **`docs/models.md`**; why these and not others in `docs/llm_options_
      project folder (`files/<project>/`) and its PDFs, where each customer document's and each IT's PDF is (or "no file
      on the server" for ITs only in the index), and the IT index spreadsheets (`chat.answer(..., project_dir=...)`).
 
-   The reply is plain text (Markdown the model still writes is removed, `chat.plain_text`) with `"sources": []` (the
-   app no longer shows a sources list; answers cite req / alert / IT ids and pages themselves).
+   The reply is plain text (Markdown the model still writes is removed, `chat.plain_text`). Its `"sources"` (the app's
+   "▸ Fontes / Sources" drop-down under each answer) are built in code, not by the model (`chat.sources`): only the
+   requirements, alerts and ITs the answer cites that exist in the project (up to 8; an answer that cites nothing has
+   none: the passages the model was given are background, not sources), each `{"label", "path", "cited"}` with the
+   file's full path on the server. A follow-up that names no IT but points back ("explain that IT", "e essa?") gets
+   the ITs of the previous answer in full (`chat.points_back`).
+   `"file_paths"` maps each IT code written in the answer to its PDF's path ("" = only in the IT index) for the app's
+   hover (`chat.file_mentions`, `chat.it_file`, `chat.doc_file`).
+
+8b. **Folder scan instead of PDF upload** (server.py, 2026-11-29): customer PDFs are put in the project's folder on
+   the server (`files/<project>/`, subfolders too, except Docling's `extracted/` / `paragraphs/`). The server scans all
+   projects every `COMPLYAI_SCAN_MINUTES` (default 10, `0` = off; first scan 30 s after start) and when the app's
+   "Procurar ficheiros novos / Scan for new files" menu item calls `POST /projects/<project>/scan` (progress at
+   `/jobs/<id>`; `GET /projects/<project>/scan` gives `last_change`, which the app checks every minute to reload after a
+   periodic scan). Each PDF seen is recorded in the `scanned_files` table (size, mtime, sha256, doc id, result): a file
+   is read again only when its size or date changed, then analysed only if its content is new
+   (`engine.ingest_csr`: same content → "already analysed", same customer + code → new version replacing the old one,
+   half-done → resumed). One scan at a time (it uses the GPU). A failing file is retried by the next 3 periodic scans
+   and always by the button. The upload endpoint `/files/<project>/requirements_pdf` and the app's "Importar PDF" are
+   gone. The documents list and the matrix JSON now carry server paths (`path`, `document_path`, `file_paths`) for the
+   app's hover on titles, IT codes and sources.
+
+   **ITs on the server** (2026-11-29): LEONI's IT PDFs (and annexes) and the IT index spreadsheets (`WI_Indice*`,
+   `IC_Indice*`) live in `files/ITs/` (not a project: hidden from `/projects`). Every scan reads that folder first:
+   an index file → `catalog.load_index`; a new IT → `engine.ingest_it(recheck=False, replace=True)` (an IT with the
+   same version as the stored one is replaced in place, no IT_UPDATED alert; another version → new version + alert),
+   then the IT is put in the `pending_it_recheck` table. The requirements are NOT compared with it right away
+   (that can take over an hour): `engine.reassess_for_new_its` (only the requirements whose 3 ITs change, plus those
+   linked to an updated IT, then the section mapping of those documents) runs when the app's "Verificar documentos com
+   ITs novas / Re-check documents against new ITs" calls `POST /its/recheck`, or by itself at night
+   (`COMPLYAI_RECHECK_AT`, default `02:00`, local time, starts only within 3 h after it; empty = off). `GET /its` lists
+   the loaded ITs with their server paths, the pending ones and the last re-check. About 15 requirements always show a
+   changed selection (judge answers that skipped an IT): every re-check redoes them too (~2 min).
+   `server.ler_pdf` sends a PDF to Docling OCR only when it has (almost) no text layer (`tem_camada_texto`, < 30
+   characters per page); before, a short digital form (WI 3069-11 A3, 324 characters) went to OCR and no longer
+   matched its stored text.
 
    Measured 2026-11-24 on a copy of the real database (17 questions in 3 conversations): 2–12 s per answer, prompts of
    2,700–3,300 of 4,096 tokens. Follow-ups, alert details, IT explanations, counts and "none" cases were answered
@@ -131,7 +165,7 @@ by `translate-all --status`); markers such as "[not verbatim]" are kept out of t
 keeps the hash of its source, so a text edited in the app shows its original until it is translated again.
 Translations of customer / IT text are **reading aids made by the local model, not the binding text**: grounding
 checks run on the originals, and the exports say so.
-- runs after `ingest-it`, `ingest-csr`, `reassess`, `retry-failed` (CLI) and after a PDF upload / refresh in
+- runs after `ingest-it`, `ingest-csr`, `reassess`, `retry-failed` (CLI) and after a folder scan / refresh in
   `server.py`; `COMPLYAI_BILINGUAL=0` switches it off (then `translate-all` fills it later);
 - `translate-all [--doc ID] [--status] [--limit N]`: translate whatever is missing or stale (resumable; `--status`
   without LLM);

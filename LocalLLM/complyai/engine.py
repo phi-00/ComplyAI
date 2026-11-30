@@ -151,7 +151,8 @@ def ingest_it(store: Store, parsed: dict, code: str | None = None, version: str 
     file_hash = _hash(parsed)
     existing = store.one("SELECT * FROM documents WHERE file_hash=? AND kind='IT'", (file_hash,))
     if existing and existing["status"] != "processing":
-        return {"status": "skipped", "reason": "identical IT already ingested"}
+        return {"status": "skipped", "doc_id": existing["id"], "code": existing["code"],
+                "reason": "identical IT already ingested"}
     if existing:  # left half-done by an interruption (power cut...): start over
         log.warning("IT %s was interrupted during ingestion, redoing it", existing["code"])
         _purge_document(store, existing["id"])
@@ -337,7 +338,7 @@ def ingest_csr(store: Store, parsed: dict, client: str | None = None, code: str 
         reassess_document(store, existing["id"])
         return {"status": "resumed", "doc_id": existing["id"], "reason": "IT comparison completed"}
     elif existing:
-        return {"status": "skipped", "reason": "identical document already ingested"}
+        return {"status": "skipped", "doc_id": existing["id"], "reason": "identical document already ingested"}
 
     meta = extract_metadata(parsed)
     client = _canonical_client(store, client or meta.get("client") or "Desconhecido")
@@ -481,6 +482,40 @@ def reassess_document(store: Store, doc_id: int, changed_only: bool = False) -> 
     _set_meta(store, doc_id, assessed=True)
     store.commit()
     return len(ids)
+
+
+def reassess_for_new_its(store: Store, updated_codes=(), doc_ids=None, progress=None) -> dict[int, int]:
+    """After ITs were added or replaced by a new version WITHOUT the re-check (server folder scan, `ingest-it
+    --no-recheck`): per active customer document, re-judge only the requirements whose IT selection changed (a new
+    IT now among the 3), plus those linked to an UPDATED IT (same code, new text: the selection stays the same but
+    the verdict may not); then the section mapping. Cheaper than recheck_for_it per IT, whose similarity floor
+    takes in almost every requirement. Re-running it resumes (done requirements no longer show a changed selection;
+    those linked to an updated IT are judged again). progress(doc_id, i, n) is called before each document.
+    Returns {doc_id: requirements re-judged}."""
+    docs = doc_ids or [d["id"] for d in store.q("SELECT id FROM documents WHERE kind='CSR' AND status='active' "
+                                                "ORDER BY id")]
+    out = {}
+    for i, doc_id in enumerate(docs):
+        if progress:
+            progress(doc_id, i, len(docs))
+        ids = [r["id"] for r in store.q("SELECT id FROM requirements WHERE doc_id=? AND status='active'", (doc_id,))]
+        redo = set(selection_changed(store, ids))
+        if updated_codes:
+            marks = ", ".join("?" for _ in updated_codes)
+            redo |= {r["req_id"] for r in store.q(
+                f"SELECT DISTINCT l.req_id FROM req_it_links l JOIN requirements r ON r.id=l.req_id "
+                f"WHERE r.doc_id=? AND r.status='active' AND l.it_code IN ({marks})", (doc_id, *updated_codes))}
+        log.info("document %s: %d requirements to re-judge after new / updated ITs", doc_id, len(redo))
+        out[doc_id] = len(redo)
+        if not redo:
+            continue
+        _set_meta(store, doc_id, assessed=False)
+        store.commit()
+        assess_requirements(store, sorted(redo))
+        map_sections(store, doc_id)
+        _set_meta(store, doc_id, assessed=True)
+        store.commit()
+    return out
 
 
 def map_sections(store: Store, doc_id: int) -> int:

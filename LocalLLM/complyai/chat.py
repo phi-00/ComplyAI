@@ -38,8 +38,8 @@ ALERT_WORDS = ((r"conflit|conflict", ("CONFLICT",)), (r"stricter|mais exigente|m
                 ("REQ_MODIFIED", "REQ_NEW", "REQ_REMOVED", "IT_UPDATED")))
 VERDICTS = {"compliant": "compliant", "partial": "gap (IT covers it only in part)", "conflict": "CONFLICT",
             "stricter": "IT stricter than required", "candidate": "candidate (title match, not judged)"}
-# Only the answer: the app no longer shows a "sources" list (it cluttered the screen; the answer cites ids and pages),
-# and not writing one saves answer tokens. The reply keeps "sources": [] for the app.
+# The model writes only the answer: the sources under it (the app's drop-down) are built in code from what the answer
+# cites and what the model was given (sources()), so they cannot be invented and cost no answer tokens.
 SCHEMA = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"],
           "additionalProperties": False}
 # Questions about where files are ("onde está o ficheiro", "where is the PDF", "pasta", "caminho") get a FILES ON THE
@@ -73,6 +73,18 @@ def ordinal(message: str) -> int | None:
         if re.search(pattern, text):
             return n
     return None
+
+
+# Words that point back at something in the previous answer. "it" only in lower case / "It": "IT" is an IT
+_BACK_RE = re.compile(r"\b(?:that|this|those|these|the same|esse|essa|esses|essas|este|esta|estes|estas|isso|isto|"
+                      r"desse|dessa|deste|desta|nesse|nessa|neste|nesta|dele|dela|ele|ela|mesm[oa]|referid[oa])\b",
+                      re.I)
+
+
+def points_back(message: str) -> bool:
+    """Does the question refer to something of the previous answer ("explain that IT", "e essa?", "what does it
+    cover?")?"""
+    return bool(_BACK_RE.search(message) or re.search(r"\b[Ii]t\b", message) or ordinal(message) is not None)
 
 
 def plain_text(text: str) -> str:
@@ -163,9 +175,10 @@ def _file_items(store, documents, titles, project_dir, it_codes) -> list[str]:
     roots = tuple(str(p) for p in dict.fromkeys(
         [Path(project_dir).resolve().parent if project_dir else base / "files", config.ROOT]) if Path(p).is_dir())
     names = _find_files(roots)
-    items = [f"- Server folder: {base.as_posix()} (paths below are relative to it). Customer PDFs uploaded through the "
-             f"app are kept in files/<project>/; the matrix of a document is downloaded from the app (Projects -> "
-             f"Descarregar matriz)."]
+    items = [f"- Server folder: {base.as_posix()} (paths below are relative to it). Customer PDFs are put in "
+             f"files/<project>/ and LEONI's IT PDFs and IT index spreadsheets in files/ITs/; the server reads new or "
+             f"changed files there by itself every few minutes or when the app's \"Procurar ficheiros novos\" is used. "
+             f"The matrix of a document is downloaded from the app (Projects -> Descarregar matriz)."]
     if project_dir and Path(project_dir).is_dir():
         files = sorted(p.name for p in Path(project_dir).iterdir() if p.is_file() and p.suffix.lower() == ".pdf")
         items.append(f"- Project folder {_shown_path(project_dir, base)}/: "
@@ -190,6 +203,61 @@ def _file_items(store, documents, titles, project_dir, it_codes) -> list[str]:
     if index:
         items.append("- LEONI's IT index (titles of all ITs): " + ", ".join(_shown_path(p, base) for p in index[:3]))
     return items
+
+
+def file_roots(project_dir=None) -> tuple:
+    """Folders searched for files on the server: the projects folder (files/) and the engine folder."""
+    from pathlib import Path
+    base = Path(project_dir).resolve().parent if project_dir else Path.cwd() / "files"
+    return tuple(str(p) for p in dict.fromkeys([base, config.ROOT]) if Path(p).is_dir())
+
+
+def doc_file(store, doc, project_dir=None) -> str:
+    """Full path on the server of a customer document's PDF ("" = not found). The server's folder scan records which
+    file gave which document (table scanned_files, server.py): that comes first, as a file may be stored under another
+    name than the one it was read from; else the file name is looked up, files of this project first."""
+    from pathlib import Path
+    if doc is None:
+        return ""
+    try:
+        row = store.one("SELECT project, path FROM scanned_files WHERE doc_id=? ORDER BY scanned_at DESC", (doc["id"],))
+    except Exception:  # no scan yet
+        row = None
+    if row and project_dir:
+        path = Path(project_dir).resolve().parent / row["project"] / row["path"]
+        if path.is_file():
+            return str(path)
+    found = _find_files(file_roots(project_dir)).get(str(doc["source_file"] or "").lower(), [])
+    if project_dir:
+        found = sorted(found, key=lambda p: not str(Path(p).resolve()).startswith(str(Path(project_dir).resolve())))
+    return str(Path(found[0]).resolve()) if found else ""
+
+
+def it_file(store, code: str, project_dir=None) -> str:
+    """Full path on the server of an IT's PDF ("" = LEONI has not provided its file: only its title is known)."""
+    from pathlib import Path
+    _, doc, _ = _it_lookup(store, code)
+    if not doc:
+        return ""
+    src = store.one("SELECT source_file FROM documents WHERE id=?", (doc["id"],))["source_file"]
+    found = _find_files(file_roots(project_dir)).get(str(src or "").lower(), [])
+    return str(Path(found[0]).resolve()) if found else ""
+
+
+def file_mentions(store, texts, project_dir=None) -> dict:
+    """{IT code exactly as written in the texts: full path or ""}, for the app's hover. The app finds the same codes
+    with the same pattern (_IT_RE), so the key is the matched text with its spaces collapsed."""
+    out = {}
+    for text in texts:
+        for m in _IT_RE.finditer(str(text or "")):
+            key = " ".join(m.group(0).split())
+            if key not in out:
+                kind, num, sub, annex = m.groups()
+                kind = kind.upper()
+                code = f"{kind} {num}" + (f"-{sub}" if sub else ("" if kind in ("VA", "PI") else "-11")) \
+                    + (f" A{int(annex)}" if annex else "")
+                out[key] = it_file(store, code, project_dir)
+    return out
 
 
 def _it_lookup(store, code: str):
@@ -266,13 +334,58 @@ def _requirement_item(store, row, titles: dict, links: list, findings: list, ful
     return "\n".join(lines)
 
 
+SOURCES_MAX = 8
+
+
+def sources(store, text: str, documents: list, titles: dict, project_dir=None, view=None) -> list[dict]:
+    """The sources the app shows under an answer (a drop-down), built in code, not by the model: first what the answer
+    cites (requirement ids, alert ids, IT codes) and exists in this project. Only those: the passages the model was
+    given are background, not where the answer came from (2026-11-29: "What day is it?" listed 5 unrelated pages), so
+    an answer that cites nothing has no sources. Each: {"label", "path" (full path of the file on the server, "" =
+    none), "cited"}."""
+    pt = view is not None and view.lang == "pt"
+    docs = {d["id"]: d for d in documents}
+    out, seen = [], set()
+
+    def add(key, label, path, cited):
+        if key not in seen and len(out) < SOURCES_MAX:
+            seen.add(key)
+            out.append({"label": label, "path": path or "", "cited": cited})
+
+    def doc_label(doc_id, page, req_id=None):
+        return f"{titles.get(doc_id, doc_id)} — p. {page}" + (f" ({'requisito' if pt else 'req'} {req_id})"
+                                                              if req_id else "")
+
+    reqs, alerts, its = named_ids([text])
+    for rid in reqs:
+        row = store.one("SELECT id, doc_id, page FROM requirements WHERE id=?", (rid,))
+        if row and row["doc_id"] in docs:
+            add(("req", rid), doc_label(row["doc_id"], row["page"], rid),
+                doc_file(store, docs[row["doc_id"]], project_dir), True)
+    for aid in alerts:
+        row = store.one("SELECT f.id, f.type, f.it_code, f.doc_id, r.page FROM findings f LEFT JOIN requirements r "
+                        "ON r.id=f.req_id WHERE f.id=?", (aid,))
+        if row and row["doc_id"] in docs:
+            add(("alert", aid), f"{'Alerta' if pt else 'Alert'} {aid} ({row['type']}, IT {row['it_code'] or '-'}) — "
+                                f"{titles.get(row['doc_id'])}" + (f", p. {row['page']}" if row["page"] else ""),
+                doc_file(store, docs[row["doc_id"]], project_dir), True)
+    for code in its:
+        code, doc, cat = _it_lookup(store, code)
+        if doc or cat:
+            row = view.row("documents", doc) if view is not None and doc else doc
+            title = clean(row["title"] if row else cat["title"])
+            add(("it", code), f"IT {code} — {title}"[:140], it_file(store, code, project_dir), True)
+    return out
+
+
 def answer(store, client: str, documents: list, message: str, raw_history=None, return_prompt=False,
            project_dir=None, lang=None) -> dict:
     """One chat answer for `message` about the project whose customer documents are `documents` (rows of the
     documents table, newest first); project_dir = the project's folder on the server (files/<project>), for questions
     about where files are. lang = "en" / "pt" (the app's language mode): the model gets the project data in that
     language (stored translations, complyai/i18n.py) and answers in it; None = the language of the question.
-    Returns {"answer", "sources": []} (+ "prompt" with return_prompt, for tests)."""
+    Returns {"answer", "sources": [{"label", "path", "cited"}], "file_paths": {IT code as written: path}} (+ "prompt"
+    with return_prompt, for tests)."""
     view = i18n.View(store, lang) if lang else None
 
     def tr(table, rows, key="id"):
@@ -360,8 +473,12 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
         if -len(listed) <= (pos - 1 if pos > 0 else pos) < len(listed):
             meant = listed[pos - 1 if pos > 0 else pos]
             (now_reqs if prev_reqs else now_alerts).append(meant)
-    its_named = list(dict.fromkeys(now_its + named_ids([t["content"] for t in reversed(history)
-                                                        if t["role"] == "user"])[2]))[:FOCUS_MAX]
+    # "explain that IT" / "e essa IT?": the IT is in the previous ANSWER, not in a question (2026-11-29: after "pick one
+    # IT" -> "IT WI 3326-11 A3", "Explain that IT" got no IT detail and described the project). A question that names
+    # no IT itself but points back takes the ITs of the previous answer, before those of earlier questions.
+    prev_its = named_ids([last_answer])[2] if not now_its and points_back(message) else []
+    its_named = list(dict.fromkeys(now_its + prev_its + named_ids([t["content"] for t in reversed(history)
+                                                                   if t["role"] == "user"])[2]))[:FOCUS_MAX]
     alert_cols = "id, req_id, type, severity, it_code, title, detail, action, status"
     alerts = []
     if now_alerts or prev_alerts:
@@ -380,7 +497,7 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
             if not found:
                 none_found.append("/".join(types))
     alerts = list({a["id"]: a for a in alerts}.values())[:FOCUS_MAX]
-    focus_items, focus_reqs, cited_its, sources = [], [], [], []
+    focus_items, focus_reqs, cited_its = [], [], []
     for types in none_found:
         focus_items.append(f"- FACT: this project has NO {types} alerts.")
     if any("REQ_MODIFIED" in t for t in none_found):
@@ -415,7 +532,6 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
             focus_items.append(_requirement_item(store, r, titles, links.get(r["id"], []), finds.get(r["id"], []),
                                                  full, label, view))
             cited_its += [lk["it_code"] for lk in links.get(r["id"], [])]
-            sources.append(f"{titles.get(r['doc_id'])} (page {r['page']}, req {r['id']})")
     for code in its_named:
         focus_items.append(_it_line(store, code, marks, doc_ids, full=True, view=view))
     it_named = its_named
@@ -432,7 +548,6 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
         req_items.append(_requirement_item(store, r, titles, links.get(r["id"], []), finds.get(r["id"], []), False,
                                            view=view))
         cited_its += [lk["it_code"] for lk in links.get(r["id"], [])[:3]]
-        sources.append(f"{titles.get(r['doc_id'])} (page {r['page']}, req {r['id']})")
 
     # 4. what the cited ITs are, and the ITs LEONI's matrix row of those sections lists (section level)
     named_set = set(it_named[:FOCUS_MAX])
@@ -457,7 +572,6 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
         if text:
             passage_items.append(f"[{titles.get(r['doc_id'])} | page {r['page']} | "
                                  f"{clean(shown_section(r['doc_id'], r['section']))[:80]}]\n{text[:700]}")
-            sources.append(f"{titles.get(r['doc_id'])} (page {r['page']})")
 
     # 6. recent human changes (table created by server.py)
     try:
@@ -497,7 +611,9 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
             blocks.append(f"{heading}:\n" + "\n".join(chosen))
     user = f"Project: {client}\n\n" + "\n\n".join(blocks) + f"\n\n{question}"
     result = llm.chat_json(system, user, SCHEMA, max_tokens=config.CHAT_MAX_TOKENS, interactive=True, history=history)
-    result = {"answer": plain_text(result.get("answer", "")), "sources": []}
+    text = plain_text(result.get("answer", ""))
+    result = {"answer": text, "sources": sources(store, text, documents, titles, project_dir, view),
+              "file_paths": file_mentions(store, [text], project_dir)}
     if return_prompt:
         result["prompt"] = {"system": system, "history": history, "user": user}
     return result

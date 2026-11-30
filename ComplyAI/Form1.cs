@@ -1,6 +1,7 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
@@ -36,6 +37,43 @@ namespace ComplyAI
         private ToolStripMenuItem restaurarFonteMenu;
         private int escalaFontePercentual = 100;
 
+        // Cada carregamento (abrir, Atualizar, mudar de língua, fim de uma procura) tem um número; uma resposta que
+        // chega depois de um carregamento mais recente já ter começado é ignorada. Sem isto, ao mudar de língua logo a
+        // seguir a outro carregamento, a resposta antiga (na outra língua) podia chegar por último e ficar nas tabelas.
+        private int cargaAtual;
+        private bool recarregarAoMostrar;
+
+        // Caminhos dos ficheiros no servidor, para o rato: código de IT tal como está escrito ("WI 3196-11") ou nome
+        // de ficheiro -> caminho completo ("" = o servidor não tem o ficheiro). Vêm com a matriz, os documentos e as
+        // respostas do chat.
+        private readonly Dictionary<string, string> caminhosFicheiros =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private string caminhoDocumento = "";
+        private readonly ToolTip dicaFicheiro = new ToolTip { AutoPopDelay = 30000, InitialDelay = 300, ReshowDelay = 100 };
+        private readonly ToolTip dicaChat = new ToolTip();
+        private string dicaChatAtual = "";
+        // o mesmo padrão que o servidor usa (LocalLLM/complyai/chat.py, _IT_RE)
+        private static readonly System.Text.RegularExpressions.Regex CodigoIt =
+            new System.Text.RegularExpressions.Regex(
+                @"\b(WI|IC|VA|PI|IT)\s*-?\s*(\d{4})(?:\s*-\s*(\d{2}))?(?:\s*(?:A|Anexo|Annex)\s*(\d{1,2}))?\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        // Procura de ficheiros novos no servidor (botão e verificação periódica)
+        private readonly Timer timerProcura = new Timer { Interval = 60000 };
+        private string ultimaAlteracaoServidor;
+        private bool procuraEmCurso;
+
+        // "Fontes" debaixo de cada resposta do chat: uma linha "▸ Fontes (n)" que abre / fecha a lista
+        private class BlocoFontes
+        {
+            public int Inicio;          // posição do "▸" no histórico
+            public int Comprimento;     // comprimento da linha "▸ Fontes (n)"
+            public bool Aberto;
+            public int ComprimentoLista;
+            public readonly List<KeyValuePair<string, string>> Itens = new List<KeyValuePair<string, string>>();
+        }
+        private readonly List<BlocoFontes> blocosFontes = new List<BlocoFontes>();
+
         [DllImport("user32.dll")]
         private static extern bool ReleaseCapture();
 
@@ -68,7 +106,7 @@ namespace ComplyAI
             sairToolStripMenuItem.Click += sairToolStripMenuItem_Click;
             abrirOutroProjetoToolStripMenuItem.Click += abrirOutroProjetoToolStripMenuItem_Click;
             pedirCookiesToolStripMenuItem.Click += pedirCookiesToolStripMenuItem_Click;
-            importarPdfToolStripMenuItem.Click += importarPdfToolStripMenuItem_Click;
+            procurarFicheirosToolStripMenuItem.Click += procurarFicheirosToolStripMenuItem_Click;
             atualizarToolStripMenuItem.Click += atualizarToolStripMenuItem_Click;
             descarregarMatrizToolStripMenuItem.Click += descarregarMatrizToolStripMenuItem_Click;
             enviarAlteracoesToolStripMenuItem.Click += enviarAlteracoesToolStripMenuItem_Click;
@@ -84,6 +122,8 @@ namespace ComplyAI
             Load += Form1_Load;
 
             CriarMenuIdioma();
+            CriarMenuVerificarIts();
+            CriarOrdenacaoConflitos();
             CriarMenuTexto();
             CapturarFontes(this);
             AplicarEscalaFonte();
@@ -95,8 +135,25 @@ namespace ComplyAI
                 foreach (Font fonte in fontesAplicadas)
                     fonte.Dispose();
                 fontesAplicadas.Clear();
-                Application.Exit();
+                if (TopLevel) // dentro da janela inicial, fechar o projeto só volta à lista de projetos
+                    Application.Exit();
             };
+
+            // Uma janela de projeto escondida ("Abrir outro projeto" esconde-a) só recarrega quando volta a aparecer
+            VisibleChanged += async (s, e) =>
+            {
+                if (Visible && recarregarAoMostrar)
+                {
+                    recarregarAoMostrar = false;
+                    await ObterDocumentosAtivos();
+                }
+            };
+
+            chatHistorico.MouseUp += chatHistorico_MouseUp;
+            chatHistorico.MouseMove += chatHistorico_MouseMove;
+            timerProcura.Tick += timerProcura_Tick;
+            timerProcura.Start();
+            FormClosed += (s, e) => timerProcura.Stop();
         }
 
         // Menu "Idioma / Language" com Português e English. A escolha vale para a aplicação toda (Idioma.cs): os
@@ -266,6 +323,11 @@ namespace ComplyAI
         {
             MarcarIdioma();
             Idioma.Aplicar(this);
+            if (!Visible)
+            {
+                recarregarAoMostrar = true;
+                return;
+            }
             await ObterDocumentosAtivos();
         }
 
@@ -284,12 +346,15 @@ namespace ComplyAI
             if (string.IsNullOrWhiteSpace(projetoNome))
                 return;
 
+            int carga = ++cargaAtual;
             try
             {
                 string url = SERVER_URL + "/projects/" +
                              Uri.EscapeDataString(projetoNome) + "/documents?" + Idioma.Query;
                 using (var response = await httpClient.GetAsync(url))
                 {
+                    if (carga != cargaAtual)
+                        return; // entretanto começou outro carregamento (p. ex. outra língua)
                     if (!response.IsSuccessStatusCode)
                     {
                         label1.Text = Idioma.T("Cliente: ") + projetoNome;
@@ -298,6 +363,8 @@ namespace ComplyAI
                     }
 
                     string json = await response.Content.ReadAsStringAsync();
+                    if (carga != cargaAtual)
+                        return;
                     using (var document = JsonDocument.Parse(json))
                     {
                         JsonElement root = document.RootElement;
@@ -341,8 +408,13 @@ namespace ComplyAI
                             : active.GetProperty("source_file").GetString();
                         label1.Text = Idioma.T("Cliente: ") + projetoNome;
                         label2.Text = Idioma.T("Titulo: ") + (titulo ?? "");
+                        caminhoDocumento = LerPropriedade(active, "path");
+                        string ficheiro = LerPropriedade(active, "source_file");
+                        if (!string.IsNullOrEmpty(ficheiro) && !string.IsNullOrEmpty(caminhoDocumento))
+                            caminhosFicheiros[ficheiro] = caminhoDocumento;
+                        dicaFicheiro.SetToolTip(label2, TextoCaminho(caminhoDocumento));
 
-                        await CarregarMatrizJson(activeDocumentId.Value);
+                        await CarregarMatrizJson(activeDocumentId.Value, carga);
                     }
                 }
             }
@@ -358,73 +430,195 @@ namespace ComplyAI
             }
         }
 
-        private async void importarPdfToolStripMenuItem_Click(object sender, EventArgs e)
+        // "Procurar ficheiros novos": o servidor procura PDF novos ou alterados em files/ITs/ (ITs do LEONI) e na pasta
+        // do projeto (files/<projeto>/) e analisa-os (server.py, /projects/<projeto>/scan). Os ficheiros são postos
+        // nessas pastas do servidor; a aplicação não envia PDF. A análise de um documento novo pode demorar (minutos a
+        // perto de uma hora): a aplicação continua a funcionar e o menu mostra o progresso.
+        private async void procurarFicheirosToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            using (var dialog = new OpenFileDialog())
-            {
-                dialog.Title = Idioma.T("Selecionar PDF de requisitos");
-                dialog.Filter = "PDF (*.pdf)|*.pdf";
-                dialog.Multiselect = false;
-                if (dialog.ShowDialog(this) != DialogResult.OK)
-                    return;
-
-                await EnviarPdfRequisitos(dialog.FileName);
-            }
-        }
-
-        private async Task EnviarPdfRequisitos(string pdfPath)
-        {
+            if (procuraEmCurso)
+                return;
+            procuraEmCurso = true;
+            procurarFicheirosToolStripMenuItem.Enabled = false;
+            verificarItsMenu.Enabled = false;
+            procurarFicheirosToolStripMenuItem.Text = Idioma.T("A procurar ficheiros novos...");
             try
             {
-                Cursor = Cursors.WaitCursor;
-                string url = SERVER_URL + "/files/" +
-                             Uri.EscapeDataString(projetoNome) + "/requirements_pdf";
-
-                using (var content = new MultipartFormDataContent())
-                using (var fileContent = new StreamContent(File.OpenRead(pdfPath)))
+                string jobId = await ComecarTrabalho(
+                    SERVER_URL + "/projects/" + Uri.EscapeDataString(projetoNome) + "/scan");
+                var resultados = new List<string[]>();
+                int itsPorVerificar = 0;
+                using (JsonDocument fim = JsonDocument.Parse(
+                    await AcompanharTrabalho(jobId, procurarFicheirosToolStripMenuItem)))
                 {
-                    fileContent.Headers.ContentType =
-                        new System.Net.Http.Headers.MediaTypeHeaderValue("application/pdf");
-                    content.Add(fileContent, "file", Path.GetFileName(pdfPath));
-
-                    using (var response = await httpClient.PostAsync(url, content))
-                    {
-                        string responseJson = await response.Content.ReadAsStringAsync();
-                        if (!response.IsSuccessStatusCode)
-                            throw new InvalidOperationException(responseJson);
-
-                        using (var result = JsonDocument.Parse(responseJson))
+                    JsonElement root = fim.RootElement;
+                    if (root.TryGetProperty("results", out JsonElement lista) && lista.ValueKind == JsonValueKind.Array)
+                        foreach (JsonElement r in lista.EnumerateArray())
                         {
-                            string jobId = result.RootElement.GetProperty("job_id").GetString();
-                            await AguardarProcessamento(jobId);
+                            resultados.Add(new[]
+                            {
+                                LerPropriedade(r, "file"),
+                                LerPropriedade(r, "result"),
+                                r.TryGetProperty("error", out JsonElement erro) &&
+                                erro.ValueKind == JsonValueKind.String ? erro.GetString() : ""
+                            });
+                            string caminho = LerPropriedade(r, "path");
+                            if (!string.IsNullOrEmpty(caminho))
+                                caminhosFicheiros[Path.GetFileName(caminho)] = caminho;
                         }
-                    }
+                    int.TryParse(LerPropriedade(root, "its_pending"), out itsPorVerificar);
+                }
+                await ObterDocumentosAtivos();
+                ultimaAlteracaoServidor = null; // a verificação periódica volta a ler o estado do servidor
+
+                string notaIts = itsPorVerificar > 0
+                    ? "\n\n" + itsPorVerificar + Idioma.T(" IT(s) nova(s) ou atualizada(s) ainda não verificada(s) " +
+                      "com os requisitos: a verificação corre de noite ou em \"Verificar documentos com ITs novas\".")
+                    : "";
+                if (resultados.Count == 0)
+                {
+                    MessageBox.Show(
+                        Idioma.T("Não há ficheiros novos ou alterados na pasta do projeto nem na pasta das ITs no servidor.") +
+                        notaIts,
+                        Idioma.T("Procurar ficheiros novos"),
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                    return;
                 }
 
-                await ObterDocumentosAtivos();
+                var linhas = new List<string>();
+                foreach (string[] r in resultados)
+                    linhas.Add("• " + r[0] + " — " + TextoResultado(r[1]) +
+                               (string.IsNullOrEmpty(r[2]) ? "" : ": " + r[2]));
                 MessageBox.Show(
-                    Idioma.T("O PDF foi processado e a matriz foi atualizada."),
-                    Idioma.T("Processamento concluído"),
+                    Idioma.T("Ficheiros lidos no servidor:") + "\n\n" + string.Join("\n", linhas) + notaIts,
+                    Idioma.T("Procurar ficheiros novos"),
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    Idioma.T("Não foi possível processar o PDF:\n\n") + ex.Message,
+                    Idioma.T("Não foi possível procurar ficheiros novos:\n\n") + ex.Message,
                     Idioma.T("Erro"),
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
             finally
             {
-                Cursor = Cursors.Default;
+                procuraEmCurso = false;
+                procurarFicheirosToolStripMenuItem.Enabled = true;
+                verificarItsMenu.Enabled = true;
+                procurarFicheirosToolStripMenuItem.Text = Idioma.T("Procurar ficheiros novos");
             }
         }
 
-        private async Task AguardarProcessamento(string jobId)
+        // "Verificar documentos com ITs novas": as ITs novas / atualizadas que a procura carregou ainda não foram
+        // comparadas com os requisitos (isso pode demorar mais de uma hora, por isso não começa sozinho a meio do dia).
+        // Este menu começa agora essa comparação, em todos os projetos; senão corre de noite no servidor.
+        private ToolStripMenuItem verificarItsMenu;
+
+        private void CriarMenuVerificarIts()
         {
-            for (int attempt = 0; attempt < 720; attempt++)
+            verificarItsMenu = new ToolStripMenuItem("Verificar documentos com ITs novas");
+            verificarItsMenu.Click += verificarIts_Click;
+            int posicao = projectsToolStripMenuItem.DropDownItems.IndexOf(procurarFicheirosToolStripMenuItem) + 1;
+            projectsToolStripMenuItem.DropDownItems.Insert(posicao, verificarItsMenu);
+        }
+
+        private async void verificarIts_Click(object sender, EventArgs e)
+        {
+            if (procuraEmCurso)
+                return;
+            procuraEmCurso = true;
+            verificarItsMenu.Enabled = false;
+            procurarFicheirosToolStripMenuItem.Enabled = false;
+            try
+            {
+                var pendentes = new List<string>();
+                string hora = "";
+                using (var estado = JsonDocument.Parse(await httpClient.GetStringAsync(SERVER_URL + "/its")))
+                {
+                    JsonElement root = estado.RootElement;
+                    hora = LerPropriedade(root, "recheck_at");
+                    if (root.TryGetProperty("pending", out JsonElement lista) && lista.ValueKind == JsonValueKind.Array)
+                        foreach (JsonElement p in lista.EnumerateArray())
+                            pendentes.Add("• " + LerPropriedade(p, "code") + " (" +
+                                          (LerPropriedade(p, "kind") == "updated" ? Idioma.T("atualizada") : Idioma.T("nova")) +
+                                          ", " + LerPropriedade(p, "file") + ")");
+                }
+                if (pendentes.Count == 0)
+                {
+                    MessageBox.Show(
+                        Idioma.T("Não há ITs novas ou atualizadas por verificar: os documentos já foram comparados com " +
+                                 "todas as ITs do servidor."),
+                        Idioma.T("Verificar documentos com ITs novas"),
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information);
+                    return;
+                }
+                string pergunta =
+                    Idioma.T("ITs por verificar:") + "\n" + string.Join("\n", pendentes) + "\n\n" +
+                    Idioma.T("Os requisitos de todos os projetos são comparados de novo com estas ITs. Pode demorar de " +
+                             "alguns minutos a mais de uma hora e usa a placa gráfica do servidor.") +
+                    (string.IsNullOrEmpty(hora) ? "" : "\n" + Idioma.T("Se não começar agora, corre sozinha às ") + hora + ".") +
+                    "\n\n" + Idioma.T("Começar agora?");
+                if (MessageBox.Show(pergunta, Idioma.T("Verificar documentos com ITs novas"),
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    return;
+
+                string jobId = await ComecarTrabalho(SERVER_URL + "/its/recheck");
+                int requisitos = 0;
+                using (JsonDocument fim = JsonDocument.Parse(await AcompanharTrabalho(jobId, verificarItsMenu)))
+                    int.TryParse(LerPropriedade(fim.RootElement, "requirements"), out requisitos);
+                await ObterDocumentosAtivos();
+                ultimaAlteracaoServidor = null;
+                MessageBox.Show(
+                    Idioma.T("Verificação concluída: ") + requisitos + Idioma.T(" requisito(s) comparado(s) de novo com as ITs."),
+                    Idioma.T("Verificar documentos com ITs novas"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    Idioma.T("Não foi possível verificar os documentos:\n\n") + ex.Message,
+                    Idioma.T("Erro"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                procuraEmCurso = false;
+                verificarItsMenu.Enabled = true;
+                procurarFicheirosToolStripMenuItem.Enabled = true;
+                verificarItsMenu.Text = Idioma.T("Verificar documentos com ITs novas");
+            }
+        }
+
+        // POST que começa um trabalho no servidor; devolve o id para o acompanhar (o de um trabalho que já esteja a
+        // correr, se for o caso)
+        private static async Task<string> ComecarTrabalho(string url)
+        {
+            using (var response = await httpClient.PostAsync(url, null))
+            {
+                string json = await response.Content.ReadAsStringAsync();
+                if (!response.IsSuccessStatusCode)
+                    throw new InvalidOperationException(json);
+                using (var result = JsonDocument.Parse(json))
+                {
+                    string jobId = LerPropriedade(result.RootElement, "job_id");
+                    if (string.IsNullOrEmpty(jobId))
+                        throw new InvalidOperationException(Idioma.T("O servidor não iniciou a procura."));
+                    return jobId;
+                }
+            }
+        }
+
+        // Acompanha um trabalho do servidor até acabar, com o progresso no texto do menu; devolve o JSON final
+        private async Task<string> AcompanharTrabalho(string jobId, ToolStripMenuItem menu)
+        {
+            for (int tentativa = 0; tentativa < 4 * 3600 / 3; tentativa++)
             {
                 using (var response = await httpClient.GetAsync(
                     SERVER_URL + "/jobs/" + Uri.EscapeDataString(jobId)))
@@ -437,32 +631,136 @@ namespace ComplyAI
                     using (var result = JsonDocument.Parse(json))
                     {
                         JsonElement root = result.RootElement;
-                        string status = root.GetProperty("status").GetString();
-                        int progress = root.TryGetProperty("progress", out JsonElement progressElement)
-                            ? progressElement.GetInt32()
-                            : 0;
-
-                        if (status == "completed")
-                        {
-                            activeDocumentId = root.GetProperty("doc_id").GetInt32();
-                            return;
-                        }
+                        string status = LerPropriedade(root, "status");
                         if (status == "failed")
-                        {
-                            string error = root.TryGetProperty("error", out JsonElement errorElement)
-                                ? errorElement.GetString()
-                                : Idioma.T("Falha desconhecida");
-                            throw new InvalidOperationException(error);
-                        }
+                            throw new InvalidOperationException(LerPropriedade(root, "error"));
+                        if (status == "completed")
+                            return json;
+
+                        string atual = LerPropriedade(root, "current");
+                        menu.Text = Idioma.T("A analisar") + " " +
+                            (string.IsNullOrEmpty(atual) ? "" : atual + " ") +
+                            "(" + LerPropriedade(root, "progress") + "%)";
                     }
                 }
-                await Task.Delay(5000);
+                await Task.Delay(3000);
             }
-
             throw new TimeoutException(Idioma.T("O processamento excedeu o tempo máximo."));
         }
 
-        private async Task CarregarMatrizJson(int docId)
+        private static string TextoResultado(string resultado)
+        {
+            switch (resultado)
+            {
+                case "new": return Idioma.T("documento novo analisado");
+                case "new version": return Idioma.T("nova versão analisada (substitui a anterior)");
+                case "resumed": return Idioma.T("análise interrompida concluída");
+                case "already analysed": return Idioma.T("já estava analisado (mesmo conteúdo)");
+                case "failed": return Idioma.T("falhou");
+                default: return resultado;
+            }
+        }
+
+        // O servidor também procura sozinho, de tempos a tempos: a cada minuto a aplicação pergunta se algum
+        // documento deste projeto foi analisado entretanto e, se sim, recarrega a matriz
+        private async void timerProcura_Tick(object sender, EventArgs e)
+        {
+            if (procuraEmCurso || !Visible)
+                return;
+            try
+            {
+                using (var response = await httpClient.GetAsync(
+                    SERVER_URL + "/projects/" + Uri.EscapeDataString(projetoNome) + "/scan"))
+                {
+                    if (!response.IsSuccessStatusCode)
+                        return;
+                    using (var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync()))
+                    {
+                        string ultima = LerPropriedade(result.RootElement, "last_change");
+                        bool mudou = ultimaAlteracaoServidor != null && ultima != ultimaAlteracaoServidor;
+                        ultimaAlteracaoServidor = ultima;
+                        if (mudou && !procuraEmCurso)
+                            await ObterDocumentosAtivos();
+                    }
+                }
+            }
+            catch
+            {
+                // servidor em baixo: tenta no minuto seguinte
+            }
+        }
+
+        // ---------------------------------------------------------------------------------------------------------
+        // Caminhos dos ficheiros no servidor ao passar o rato (título do documento, ITs nas tabelas e no chat,
+        // fontes do chat)
+        // ---------------------------------------------------------------------------------------------------------
+        private void LerCaminhos(JsonElement root, string propriedade)
+        {
+            if (!root.TryGetProperty(propriedade, out JsonElement mapa) || mapa.ValueKind != JsonValueKind.Object)
+                return;
+            foreach (JsonProperty item in mapa.EnumerateObject())
+            {
+                string caminho = item.Value.ValueKind == JsonValueKind.String ? item.Value.GetString() ?? "" : "";
+                caminhosFicheiros[NormalizarCodigo(item.Name)] = caminho;
+                if (!string.IsNullOrEmpty(caminho))
+                    caminhosFicheiros[Path.GetFileName(caminho)] = caminho;
+            }
+        }
+
+        private static string NormalizarCodigo(string texto)
+        {
+            return System.Text.RegularExpressions.Regex.Replace((texto ?? "").Trim(), @"\s+", " ");
+        }
+
+        private static string TextoCaminho(string caminho)
+        {
+            return string.IsNullOrEmpty(caminho)
+                ? Idioma.T("Ficheiro não disponível no servidor")
+                : Idioma.T("Ficheiro no servidor: ") + caminho;
+        }
+
+        // Uma linha por IT mencionada no texto: "WI 3196-11: C:\...\WI-3196-11.pdf"; "" se o texto não menciona
+        // nenhuma IT conhecida
+        private string CaminhosNoTexto(string texto)
+        {
+            if (string.IsNullOrEmpty(texto))
+                return "";
+            var linhas = new List<string>();
+            var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (System.Text.RegularExpressions.Match m in CodigoIt.Matches(texto))
+            {
+                string codigo = NormalizarCodigo(m.Value);
+                if (!vistos.Add(codigo) || !caminhosFicheiros.TryGetValue(codigo, out string caminho))
+                    continue;
+                linhas.Add(codigo + ": " + (string.IsNullOrEmpty(caminho)
+                    ? Idioma.T("sem ficheiro no servidor (só o título está no índice de ITs)")
+                    : caminho));
+            }
+            foreach (KeyValuePair<string, string> ficheiro in caminhosFicheiros)
+                if (ficheiro.Key.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) &&
+                    texto.IndexOf(ficheiro.Key, StringComparison.OrdinalIgnoreCase) >= 0 && vistos.Add(ficheiro.Key))
+                    linhas.Add(ficheiro.Key + ": " + ficheiro.Value);
+            return string.Join("\n", linhas);
+        }
+
+        // Dica de cada célula que menciona uma IT ou um ficheiro (o texto da célula, se for longo, e os caminhos)
+        private void AplicarDicasFicheiros()
+        {
+            foreach (DataGridView grelha in new[] { dataGridView1, normasGrid, requisitosGrid, instrucoesGrid, conflitosGrid })
+                foreach (DataGridViewRow linha in grelha.Rows)
+                    foreach (DataGridViewCell celula in linha.Cells)
+                    {
+                        string texto = celula.Value as string;
+                        string caminhos = CaminhosNoTexto(texto);
+                        if (caminhos.Length == 0)
+                            continue;
+                        celula.ToolTipText = (texto.Length > 60
+                            ? (texto.Length > 400 ? texto.Substring(0, 400) + "…" : texto) + "\n\n"
+                            : "") + caminhos;
+                    }
+        }
+
+        private async Task CarregarMatrizJson(int docId, int carga)
         {
             string url = SERVER_URL + "/files/" +
                          Uri.EscapeDataString(projetoNome) + "/matrix/" +
@@ -470,12 +768,14 @@ namespace ComplyAI
 
             using (var response = await httpClient.GetAsync(url))
             {
-                if (!response.IsSuccessStatusCode)
+                if (!response.IsSuccessStatusCode || carga != cargaAtual)
                 {
                     return;
                 }
 
                 string json = await response.Content.ReadAsStringAsync();
+                if (carga != cargaAtual)
+                    return; // resposta de um carregamento antigo: não substitui o mais recente
                 using (var document = JsonDocument.Parse(json))
                 {
                     JsonElement root = document.RootElement;
@@ -491,10 +791,17 @@ namespace ComplyAI
                         foreach (JsonProperty etiqueta in etiquetas.EnumerateObject())
                             etiquetasValores[etiqueta.Name] = etiqueta.Value.GetString() ?? etiqueta.Name;
 
+                    // caminhos no servidor dos ficheiros das ITs escritas na matriz, e do próprio documento
+                    LerCaminhos(root, "file_paths");
+                    string caminho = LerPropriedade(root, "document_path");
+                    if (!string.IsNullOrEmpty(caminho))
+                        caminhoDocumento = caminho;
+
                     PreencherMatriz(matrix);
                     PreencherRequisitos(matrix);
                     PreencherInstrucoes(matrix);
                     PreencherConflitos(matrix);
+                    AplicarDicasFicheiros();
                 }
             }
         }
@@ -671,13 +978,11 @@ namespace ComplyAI
                 if (requirement.ValueKind != JsonValueKind.Object)
                     continue;
 
+                // Só o que pede atenção: conflitos, lacunas e ITs mais exigentes que o cliente
                 string estado = LerPropriedade(requirement, "Status");
+                if (estado != "Conflict" && estado != "Partial – review IT" && estado != "IT stricter than required")
+                    continue;
                 string its = LerPropriedade(requirement, "IT assessed");
-                string itsSugeridas = LerPropriedade(requirement, "Suggested ITs (index)");
-                if (!string.IsNullOrWhiteSpace(itsSugeridas))
-                    its = string.IsNullOrWhiteSpace(its)
-                        ? itsSugeridas
-                        : its + Environment.NewLine + itsSugeridas;
 
                 int linhaConflito = conflitosGrid.Rows.Add(
                     LerPropriedade(requirement, "Section"),
@@ -690,7 +995,45 @@ namespace ComplyAI
                     "");
                 // Mantém o valor original para registrar a resolução sem a tradução da interface.
                 conflitosGrid.Rows[linhaConflito].Cells[5].Tag = estado;
+                conflitosGrid.Rows[linhaConflito].Tag = linhaConflito; // ordem do documento (por secção)
+                // Mesmas cores da matriz Excel: conflito vermelho, lacuna amarelo, IT mais exigente verde
+                conflitosGrid.Rows[linhaConflito].DefaultCellStyle.BackColor =
+                    estado == "Conflict" ? Color.FromArgb(0xF8, 0xCB, 0xAD)
+                    : estado == "Partial – review IT" ? Color.FromArgb(0xFF, 0xE6, 0x99)
+                    : Color.FromArgb(0xE2, 0xEF, 0xDA);
             }
+            OrdenarConflitos();
+        }
+
+        // Separador Conflitos: abre ordenado por tipo (conflitos, lacunas, ITs mais exigentes, cada grupo pela ordem
+        // do documento). Clicar nos cabeçalhos ordena como habitual, mas "Secção" segue a ordem do documento (e não
+        // a alfabética, que poria "10." antes de "2.") e o tipo segue a gravidade.
+        private void CriarOrdenacaoConflitos()
+        {
+            conflitosGrid.SortCompare += (s, e) =>
+            {
+                if (e.Column.Index != 0 && e.Column.Index != 5)
+                    return;
+                var a = conflitosGrid.Rows[e.RowIndex1];
+                var b = conflitosGrid.Rows[e.RowIndex2];
+                e.SortResult = e.Column.Index == 5
+                    ? RankConflito(a.Cells[5].Tag as string).CompareTo(RankConflito(b.Cells[5].Tag as string))
+                    : 0;
+                if (e.SortResult == 0)
+                    e.SortResult = ((int)a.Tag).CompareTo((int)b.Tag);
+                e.Handled = true;
+            };
+        }
+
+        private static int RankConflito(string estado)
+        {
+            return estado == "Conflict" ? 0 : estado == "Partial – review IT" ? 1 : 2;
+        }
+
+        private void OrdenarConflitos()
+        {
+            if (conflitosGrid.Rows.Count > 0)
+                conflitosGrid.Sort(conflitosGrid.Columns[5], System.ComponentModel.ListSortDirection.Ascending);
         }
 
         private string TraduzirTipoConflito(string estado)
@@ -732,15 +1075,12 @@ namespace ComplyAI
                     continue;
 
                 string itsAvaliadas = LerPropriedade(row, "IT assessed");
-                string itsSugeridas = LerPropriedade(row, "Suggested ITs (index)");
-                if (string.IsNullOrWhiteSpace(itsAvaliadas) &&
-                    string.IsNullOrWhiteSpace(itsSugeridas))
+                if (string.IsNullOrWhiteSpace(itsAvaliadas))
                     continue;
 
                 instrucoesGrid.Rows.Add(
                     LerPropriedade(row, "ID"),
-                    itsAvaliadas,
-                    itsSugeridas);
+                    itsAvaliadas);
             }
         }
 
@@ -766,10 +1106,23 @@ namespace ComplyAI
                 : "";
         }
 
-        private void button1_Click(object sender, EventArgs e) { Close(); }
-        private void button2_Click(object sender, EventArgs e) { WindowState = FormWindowState.Minimized; }
+        // O projeto abre dentro da janela inicial (FormInicio.MostrarProjeto): a barra de cima deste ecrã atua sobre
+        // essa janela. Aberto sozinho (TopLevel) continua a funcionar como antes.
+        private Form Janela => TopLevel ? this : (TopLevelControl as Form ?? this);
+
+        // "Abrir outro projeto" quando o projeto está dentro da janela inicial
+        public event EventHandler VoltarAoInicio;
+
+        private void button1_Click(object sender, EventArgs e) { Janela.Close(); }
+        private void button2_Click(object sender, EventArgs e) { Janela.WindowState = FormWindowState.Minimized; }
         private void button3_Click(object sender, EventArgs e)
         {
+            var inicio = Janela as FormInicio;
+            if (inicio != null)
+            {
+                inicio.AlternarMaximizar();
+                return;
+            }
             if (WindowState == FormWindowState.Maximized)
             {
                 WindowState = FormWindowState.Normal;
@@ -784,7 +1137,7 @@ namespace ComplyAI
         {
             if (e.Button != MouseButtons.Left) return;
             ReleaseCapture();
-            SendMessage(Handle, WmNclButtonDown, HtCaption, 0);
+            SendMessage(Janela.Handle, WmNclButtonDown, HtCaption, 0);
         }
 
         private void menuStrip1_ItemClicked(object sender, ToolStripItemClickedEventArgs e) { }
@@ -794,9 +1147,14 @@ namespace ComplyAI
         }
         private void dataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e) { }
         private void label1_Click(object sender, EventArgs e) { }
-        private void sairToolStripMenuItem_Click(object sender, EventArgs e) { Close(); }
+        private void sairToolStripMenuItem_Click(object sender, EventArgs e) { Janela.Close(); }
         private void abrirOutroProjetoToolStripMenuItem_Click(object sender, EventArgs e)
         {
+            if (VoltarAoInicio != null)
+            {
+                VoltarAoInicio(this, EventArgs.Empty);
+                return;
+            }
             foreach (Form openForm in Application.OpenForms)
             {
                 if (openForm is FormInicio)
@@ -895,9 +1253,11 @@ namespace ComplyAI
                         // A resposta é escrita no lugar do texto do aviso (o cabeçalho "ComplyAI • hora" fica). Não se
                         // apaga a mensagem do aviso: apagar a quebra de linha antes dela punha o último parágrafo da
                         // pergunta com o alinhamento do aviso (à esquerda).
-                        // Sem lista de "Fontes": a resposta já cita requisitos, alertas, ITs e páginas
                         SubstituirFim(corpoAviso, "");
                         await EscreverResposta(answer);
+                        // caminhos das ITs citadas na resposta (rato) e as fontes, fechadas, debaixo da resposta
+                        LerCaminhos(result.RootElement, "file_paths");
+                        AdicionarFontes(result.RootElement);
                         chatHistory.Add(new Dictionary<string, string>
                         {
                             { "role", "assistant" },
@@ -978,6 +1338,186 @@ namespace ComplyAI
                 SubstituirFim(chatHistorico.TextLength, texto.Substring(i, Math.Min(passo, texto.Length - i)));
                 await Task.Delay(15);
             }
+        }
+
+        // Linha "▸ Fontes (n)" debaixo da resposta; um clique abre / fecha a lista (requisitos, alertas, ITs e páginas
+        // que a resposta cita, depois os excertos que o modelo recebeu; o servidor monta-a, não o modelo). Com o rato
+        // sobre uma fonte aparece o caminho do ficheiro no servidor.
+        private void AdicionarFontes(JsonElement root)
+        {
+            if (!root.TryGetProperty("sources", out JsonElement lista) || lista.ValueKind != JsonValueKind.Array)
+                return;
+            var bloco = new BlocoFontes();
+            foreach (JsonElement fonte in lista.EnumerateArray())
+            {
+                if (fonte.ValueKind != JsonValueKind.Object)
+                    continue;
+                string texto = LerPropriedade(fonte, "label");
+                if (string.IsNullOrWhiteSpace(texto))
+                    continue;
+                string caminho = LerPropriedade(fonte, "path");
+                bloco.Itens.Add(new KeyValuePair<string, string>(texto, caminho));
+                if (!string.IsNullOrEmpty(caminho))
+                    caminhosFicheiros[Path.GetFileName(caminho)] = caminho;
+            }
+            if (bloco.Itens.Count == 0)
+                return;
+
+            string cabecalho = "▸ " + Idioma.T("Fontes") + " (" + bloco.Itens.Count + ")";
+            bool soLeitura = chatHistorico.ReadOnly;
+            chatHistorico.ReadOnly = false;
+            chatHistorico.Select(chatHistorico.TextLength, 0);
+            chatHistorico.SelectedText = "\n";
+            bloco.Inicio = chatHistorico.TextLength;
+            bloco.Comprimento = cabecalho.Length;
+            chatHistorico.SelectedText = cabecalho;
+            chatHistorico.Select(bloco.Inicio, cabecalho.Length);
+            chatHistorico.SelectionColor = Color.FromArgb(0, 84, 166);
+            chatHistorico.SelectionFont = new Font(chatHistorico.Font, FontStyle.Bold);
+            chatHistorico.Select(chatHistorico.TextLength, 0);
+            chatHistorico.SelectionColor = chatHistorico.ForeColor;
+            chatHistorico.ReadOnly = soLeitura;
+            chatHistorico.ScrollToCaret();
+            blocosFontes.Add(bloco);
+        }
+
+        private BlocoFontes BlocoEm(int indice)
+        {
+            foreach (BlocoFontes bloco in blocosFontes)
+                if (indice >= bloco.Inicio && indice < bloco.Inicio + bloco.Comprimento)
+                    return bloco;
+            return null;
+        }
+
+        // Caminho da fonte na posição `indice` de uma lista aberta (null = não é uma fonte)
+        private string FonteEm(int indice)
+        {
+            foreach (BlocoFontes bloco in blocosFontes)
+            {
+                if (!bloco.Aberto)
+                    continue;
+                int pos = bloco.Inicio + bloco.Comprimento;
+                if (indice < pos || indice >= pos + bloco.ComprimentoLista)
+                    continue;
+                foreach (KeyValuePair<string, string> item in bloco.Itens)
+                {
+                    int tamanho = LinhaFonte(item.Key).Length;
+                    if (indice < pos + tamanho)
+                        return item.Value ?? "";
+                    pos += tamanho;
+                }
+            }
+            return null;
+        }
+
+        private static string LinhaFonte(string texto)
+        {
+            return "\n      • " + texto;
+        }
+
+        private void AlternarFontes(BlocoFontes bloco)
+        {
+            bool soLeitura = chatHistorico.ReadOnly;
+            chatHistorico.ReadOnly = false;
+            int fimCabecalho = bloco.Inicio + bloco.Comprimento;
+            int diferenca;
+            if (bloco.Aberto)
+            {
+                chatHistorico.Select(fimCabecalho, bloco.ComprimentoLista);
+                chatHistorico.SelectedText = "";
+                diferenca = -bloco.ComprimentoLista;
+                bloco.ComprimentoLista = 0;
+            }
+            else
+            {
+                var texto = new System.Text.StringBuilder();
+                foreach (KeyValuePair<string, string> item in bloco.Itens)
+                    texto.Append(LinhaFonte(item.Key));
+                chatHistorico.Select(fimCabecalho, 0);
+                chatHistorico.SelectedText = texto.ToString();
+                chatHistorico.Select(fimCabecalho, texto.Length);
+                chatHistorico.SelectionColor = Color.FromArgb(80, 80, 80);
+                chatHistorico.SelectionFont = new Font(chatHistorico.Font, FontStyle.Regular);
+                bloco.ComprimentoLista = texto.Length;
+                diferenca = texto.Length;
+            }
+            bloco.Aberto = !bloco.Aberto;
+            // seta: ▸ fechado, ▾ aberto
+            chatHistorico.Select(bloco.Inicio, 1);
+            chatHistorico.SelectedText = bloco.Aberto ? "▾" : "▸";
+            chatHistorico.Select(bloco.Inicio, 1);
+            chatHistorico.SelectionColor = Color.FromArgb(0, 84, 166);
+            chatHistorico.SelectionFont = new Font(chatHistorico.Font, FontStyle.Bold);
+            // os blocos de respostas seguintes mudaram de posição
+            foreach (BlocoFontes outro in blocosFontes)
+                if (outro.Inicio > bloco.Inicio)
+                    outro.Inicio += diferenca;
+            chatHistorico.Select(fimCabecalho, 0);
+            chatHistorico.ReadOnly = soLeitura;
+        }
+
+        private void chatHistorico_MouseUp(object sender, MouseEventArgs e)
+        {
+            // enquanto se espera por uma resposta o fim do texto está a ser escrito: abrir uma lista mudava-o de sítio
+            if (e.Button != MouseButtons.Left || !chatEnviar.Enabled || chatHistorico.SelectionLength > 0)
+                return;
+            BlocoFontes bloco = BlocoEm(chatHistorico.GetCharIndexFromPosition(e.Location));
+            if (bloco != null)
+                AlternarFontes(bloco);
+        }
+
+        private void chatHistorico_MouseMove(object sender, MouseEventArgs e)
+        {
+            int indice = chatHistorico.GetCharIndexFromPosition(e.Location);
+            // o índice é o do carácter mais próximo: longe dele (à direita de uma linha curta) não há dica
+            Point ponto = chatHistorico.GetPositionFromCharIndex(indice);
+            bool sobreTexto = e.Y >= ponto.Y - 2 && e.Y < ponto.Y + chatHistorico.Font.Height + 4 &&
+                              Math.Abs(e.X - ponto.X) < 30;
+
+            BlocoFontes bloco = sobreTexto ? BlocoEm(indice) : null;
+            chatHistorico.Cursor = bloco != null ? Cursors.Hand : Cursors.IBeam;
+
+            string dica = "";
+            if (sobreTexto && bloco == null)
+            {
+                string fonte = FonteEm(indice);
+                dica = fonte != null ? TextoCaminho(fonte) : CaminhoNaPosicao(indice);
+            }
+            if (dica == dicaChatAtual)
+                return;
+            dicaChatAtual = dica;
+            if (dica.Length == 0)
+                dicaChat.Hide(chatHistorico);
+            else
+                dicaChat.Show(dica, chatHistorico, e.X + 14, e.Y + 20, 30000);
+        }
+
+        // IT ou nome de ficheiro escrito na posição `indice` do chat -> caminho no servidor ("" = nada a mostrar)
+        private string CaminhoNaPosicao(int indice)
+        {
+            // o parágrafo à volta da posição (as "linhas" do RichTextBox são as do ecrã, com quebra automática)
+            string tudo = chatHistorico.Text;
+            if (indice < 0 || indice >= tudo.Length)
+                return "";
+            int inicio = indice > 0 ? tudo.LastIndexOf('\n', indice - 1) + 1 : 0;
+            int fim = tudo.IndexOf('\n', indice);
+            string texto = tudo.Substring(inicio, (fim < 0 ? tudo.Length : fim) - inicio);
+            int coluna = indice - inicio;
+            foreach (System.Text.RegularExpressions.Match m in CodigoIt.Matches(texto))
+                if (coluna >= m.Index && coluna < m.Index + m.Length &&
+                    caminhosFicheiros.TryGetValue(NormalizarCodigo(m.Value), out string caminho))
+                    return NormalizarCodigo(m.Value) + ": " + (string.IsNullOrEmpty(caminho)
+                        ? Idioma.T("sem ficheiro no servidor (só o título está no índice de ITs)")
+                        : caminho);
+            foreach (KeyValuePair<string, string> ficheiro in caminhosFicheiros)
+            {
+                if (!ficheiro.Key.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                int pos = texto.IndexOf(ficheiro.Key, StringComparison.OrdinalIgnoreCase);
+                if (pos >= 0 && coluna >= pos && coluna < pos + ficheiro.Key.Length)
+                    return TextoCaminho(ficheiro.Value);
+            }
+            return "";
         }
 
         // Troca o texto desde `desde` até ao fim (desde = fim: acrescenta), com letra normal

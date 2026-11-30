@@ -50,10 +50,12 @@ WRAP = Alignment(wrap_text=True, vertical="top")
 
 
 def _req_status(links):
+    """Worst verdict of the ITs whose text was assessed. IT-index title matches (source "catalog") are not shown
+    in the export or the app (user decision 2026-11-30: LEONI will have all its ITs loaded)."""
     text = [l for l in links if l["source"] == "text" and l["verdict"] != "not_related"]
     if text:
         return max((l["verdict"] for l in text), key=lambda v: STATUS[v][2])
-    return "candidate" if any(l["source"] == "catalog" for l in links) else None
+    return None
 
 
 def _section_counts(requirements, links, assessed_only=False):
@@ -228,16 +230,16 @@ def export_matrix(store: Store, doc_id: int, path=None, lang=None, labels: bool 
 
     # ---- Sheet 2: verdicts per requirement-section ---------------------------------------------
     ws = wb.create_sheet(T("Status by section"))
-    headers = [T(h) for h in ("Section", "Page", "Requirements", "ITs assessed / suggested", "Status",
+    headers = [T(h) for h in ("Section", "Page", "Requirements", "ITs assessed", "Status",
                               "Changes vs previous version")]
     _table(ws, 1, headers, [45, 8, 10, 60, 20, 25])
     for i, (sec, rs) in enumerate(by_section.items(), start=2):
         worst = max((_req_status(links.get(r["id"], [])) for r in rs), key=lambda v: STATUS[v][2])
         changes = ([T(CHANGE[r["change_type"]]) for r in rs if r["change_type"] in ("new", "modified")]
                    if has_previous else [])
-        its_txt = "\n".join(f"• {mark(c)} ({counts[sec][c]} req.)"
+        its_txt = "\n".join(f"• {mark(c)} ({assessed_counts[sec][c]} req.)"
                             + (f" — {T(STATUS[flagged[sec][c]][0])}" if c in flagged[sec] else "")
-                            for c in ranked(sec)[:config.MATRIX_ITS_PER_SECTION])
+                            for c in ranked(sec, assessed_only=True)[:config.MATRIX_ITS_PER_SECTION])
         ch_txt = ", ".join(f"{changes.count(x)} {x.lower()}" for x in dict.fromkeys(changes))
         _row(ws, i, [lbl(sec), rs[0]["page"], len(rs), its_txt, T(STATUS[worst][0]), ch_txt], fill=STATUS[worst][1])
 
@@ -245,17 +247,16 @@ def export_matrix(store: Store, doc_id: int, path=None, lang=None, labels: bool 
     ws = wb.create_sheet(T("Requirements"))
     headers = [T(h) for h in ("ID", "Section", "Page", "Requirement", "Original text", "Category", "Obligation",
                               "Parameters", "Change", "Change detail", "Status", "IT assessed", "Analysis",
-                              "IT evidence", "Recommended action", "Suggested ITs (index)", "LEONI process")]
-    _table(ws, 1, headers, [6, 28, 7, 50, 50, 18, 12, 22, 12, 35, 18, 16, 45, 40, 40, 30, 14])
+                              "IT evidence", "Recommended action", "LEONI process")]
+    _table(ws, 1, headers, [6, 28, 7, 50, 50, 18, 12, 22, 12, 35, 18, 16, 45, 40, 40, 14])
     for i, r in enumerate(reqs, start=2):
         ls = links.get(r["id"], [])
         st = _req_status(ls)
         text = [l for l in ls if l["source"] == "text" and l["verdict"] != "not_related"]
         text.sort(key=lambda l: -STATUS[l["verdict"]][2])
-        cat = [l["it_code"] for l in ls if l["source"] == "catalog"]
         params = "; ".join(f"{p['name']}: {p['value']} {p['unit']}".strip()
                            for p in json.loads(r["parameters_json"] or "[]"))
-        procs = {process_of(c) for c in [l["it_code"] for l in text] + cat} - {""}
+        procs = {process_of(l["it_code"]) for l in text} - {""}
         _row(ws, i, [r["id"], lbl(r["section"] or ""), r["page"], r["statement"], r["quote"], r["category"], r["obligation"],
                      params, T(CHANGE[r["change_type"]]) if has_previous else "", r["change_note"] or "",
                      T(STATUS[st][0]),
@@ -263,7 +264,6 @@ def export_matrix(store: Store, doc_id: int, path=None, lang=None, labels: bool 
                      "\n".join(f"[{mark(l['it_code'])}] {l['explanation']}" for l in text),
                      "\n".join(l["evidence"] or "" for l in text),
                      "\n".join(view.action(l["action"]) for l in text if l["action"]),
-                     "\n".join(f"{c} {catalog[c]['title']}" if c in catalog else c for c in cat),
                      ", ".join(sorted(procs))], fill=STATUS[st][1])
 
     # ---- Sheet 4: alerts -------------------------------------------------------------------

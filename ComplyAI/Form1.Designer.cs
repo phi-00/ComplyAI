@@ -50,7 +50,7 @@
             this.menuStrip1 = new System.Windows.Forms.MenuStrip();
             this.projectsToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.abrirOutroProjetoToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.importarPdfToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.procurarFicheirosToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.descarregarMatrizToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.enviarAlteracoesToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.atualizarToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -87,7 +87,6 @@
             this.instrucoesGrid = new System.Windows.Forms.DataGridView();
             this.Instrucao = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.ITsAvaliadas = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.ITsSugeridas = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.Conflitos = new System.Windows.Forms.TabPage();
             this.conflitosGrid = new System.Windows.Forms.DataGridView();
             this.ConflitoSecao = new System.Windows.Forms.DataGridViewTextBoxColumn();
@@ -197,7 +196,7 @@
             // 
             this.projectsToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.abrirOutroProjetoToolStripMenuItem,
-            this.importarPdfToolStripMenuItem,
+            this.procurarFicheirosToolStripMenuItem,
             this.descarregarMatrizToolStripMenuItem,
             this.enviarAlteracoesToolStripMenuItem,
             this.atualizarToolStripMenuItem,
@@ -212,11 +211,11 @@
             this.abrirOutroProjetoToolStripMenuItem.Size = new System.Drawing.Size(214, 22);
             this.abrirOutroProjetoToolStripMenuItem.Text = "Abrir Outro Projeto";
             // 
-            // importarPdfToolStripMenuItem
+            // procurarFicheirosToolStripMenuItem
             // 
-            this.importarPdfToolStripMenuItem.Name = "importarPdfToolStripMenuItem";
-            this.importarPdfToolStripMenuItem.Size = new System.Drawing.Size(214, 22);
-            this.importarPdfToolStripMenuItem.Text = "Importar PDF de requisitos";
+            this.procurarFicheirosToolStripMenuItem.Name = "procurarFicheirosToolStripMenuItem";
+            this.procurarFicheirosToolStripMenuItem.Size = new System.Drawing.Size(214, 22);
+            this.procurarFicheirosToolStripMenuItem.Text = "Procurar ficheiros novos";
             // 
             // descarregarMatrizToolStripMenuItem
             // 
@@ -637,8 +636,7 @@
             this.instrucoesGrid.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle26;
             this.instrucoesGrid.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
             this.Instrucao,
-            this.ITsAvaliadas,
-            this.ITsSugeridas});
+            this.ITsAvaliadas});
             dataGridViewCellStyle27.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
             dataGridViewCellStyle27.BackColor = System.Drawing.SystemColors.Window;
             dataGridViewCellStyle27.Font = new System.Drawing.Font("Segoe UI", 9F);
@@ -667,13 +665,7 @@
             //
             this.ITsAvaliadas.HeaderText = "ITs avaliadas";
             this.ITsAvaliadas.Name = "ITsAvaliadas";
-            this.ITsAvaliadas.Width = 220;
-            //
-            // ITsSugeridas
-            //
-            this.ITsSugeridas.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
-            this.ITsSugeridas.HeaderText = "ITs sugeridas";
-            this.ITsSugeridas.Name = "ITsSugeridas";
+            this.ITsAvaliadas.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
             // 
             // Conflitos
             // 
@@ -764,7 +756,7 @@
             //
             this.ConflitoITs.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
             this.ConflitoITs.FillWeight = 150F;
-            this.ConflitoITs.HeaderText = "ITs avaliadas / sugeridas";
+            this.ConflitoITs.HeaderText = "ITs avaliadas";
             this.ConflitoITs.Name = "ConflitoITs";
             this.ConflitoITs.ReadOnly = true;
             //
@@ -874,7 +866,7 @@
         private System.Windows.Forms.Button button2;
         private System.Windows.Forms.ToolStripMenuItem cooToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem abrirOutroProjetoToolStripMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem importarPdfToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem procurarFicheirosToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem descarregarMatrizToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem enviarAlteracoesToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem sairToolStripMenuItem;
@@ -917,7 +909,6 @@
         private System.Windows.Forms.DataGridViewTextBoxColumn DescricaoRequisito;
         private System.Windows.Forms.DataGridViewTextBoxColumn Instrucao;
         private System.Windows.Forms.DataGridViewTextBoxColumn ITsAvaliadas;
-        private System.Windows.Forms.DataGridViewTextBoxColumn ITsSugeridas;
         private System.Windows.Forms.TableLayoutPanel centralLayout;
         private System.Windows.Forms.Panel chatCard;
         private System.Windows.Forms.RichTextBox chatHistorico;

@@ -58,7 +58,6 @@
             this.cooToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.chatbotToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.pedirCookiesToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.configuracoesCentralToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.Matriz = new System.Windows.Forms.TabControl();
             this.CentralServidor = new System.Windows.Forms.TabPage();
             this.centralLayout = new System.Windows.Forms.TableLayoutPanel();
@@ -245,12 +244,10 @@
             // 
             this.cooToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.chatbotToolStripMenuItem,
-            this.pedirCookiesToolStripMenuItem,
-            this.configuracoesCentralToolStripMenuItem});
+            this.pedirCookiesToolStripMenuItem});
             this.cooToolStripMenuItem.Name = "cooToolStripMenuItem";
             this.cooToolStripMenuItem.Size = new System.Drawing.Size(50, 20);
             this.cooToolStripMenuItem.Text = "Menu";
-            this.cooToolStripMenuItem.Click += new System.EventHandler(this.cooToolStripMenuItem_Click);
             // 
             // chatbotToolStripMenuItem
             // 
@@ -263,14 +260,6 @@
             this.pedirCookiesToolStripMenuItem.Name = "pedirCookiesToolStripMenuItem";
             this.pedirCookiesToolStripMenuItem.Size = new System.Drawing.Size(178, 22);
             this.pedirCookiesToolStripMenuItem.Text = "Solicitar atualização";
-            this.pedirCookiesToolStripMenuItem.Click += new System.EventHandler(this.pedirCookiesToolStripMenuItem_Click_1);
-            // 
-            // configuracoesCentralToolStripMenuItem
-            // 
-            this.configuracoesCentralToolStripMenuItem.Name = "configuracoesCentralToolStripMenuItem";
-            this.configuracoesCentralToolStripMenuItem.Size = new System.Drawing.Size(178, 22);
-            this.configuracoesCentralToolStripMenuItem.Text = "Configurações";
-            this.configuracoesCentralToolStripMenuItem.Click += new System.EventHandler(this.configuracoesCentralToolStripMenuItem_Click);
             // 
             // Matriz
             // 
@@ -872,7 +861,6 @@
         private System.Windows.Forms.ToolStripMenuItem sairToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem pedirCookiesToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem chatbotToolStripMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem configuracoesCentralToolStripMenuItem;
         private System.Windows.Forms.TabControl Matriz;
         private System.Windows.Forms.TabPage tabPage1;
         private System.Windows.Forms.TabPage Normas;

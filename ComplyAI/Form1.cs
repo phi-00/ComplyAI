@@ -1141,10 +1141,6 @@ namespace ComplyAI
         }
 
         private void menuStrip1_ItemClicked(object sender, ToolStripItemClickedEventArgs e) { }
-        private void cooToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            Matriz.SelectedTab = CentralServidor;
-        }
         private void dataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e) { }
         private void label1_Click(object sender, EventArgs e) { }
         private void sairToolStripMenuItem_Click(object sender, EventArgs e) { Janela.Close(); }
@@ -1170,19 +1166,71 @@ namespace ComplyAI
             formInicio.Show();
             Hide();
         }
-        private void pedirCookiesToolStripMenuItem_Click(object sender, EventArgs e)
+        // "Solicitar atualização": pergunta já ao servidor o que a verificação de cada minuto (timerProcura_Tick) pergunta
+        // sozinha: se está a analisar ficheiros agora e quando mudou pela última vez algum documento deste projeto
+        // (procura periódica, "Procurar ficheiros novos" ou verificação das ITs); recarrega os documentos e a matriz.
+        private async void pedirCookiesToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            Matriz.SelectedTab = CentralServidor;
-        }
+            pedirCookiesToolStripMenuItem.Enabled = false;
+            try
+            {
+                bool aCorrer;
+                string ultima;
+                int minutos;
+                using (var response = await httpClient.GetAsync(
+                    SERVER_URL + "/projects/" + Uri.EscapeDataString(projetoNome) + "/scan"))
+                {
+                    string json = await response.Content.ReadAsStringAsync();
+                    if (!response.IsSuccessStatusCode)
+                        throw new InvalidOperationException(json);
+                    using (var result = JsonDocument.Parse(json))
+                    {
+                        JsonElement root = result.RootElement;
+                        aCorrer = root.TryGetProperty("running", out JsonElement r) &&
+                                  r.ValueKind == JsonValueKind.True;
+                        ultima = root.TryGetProperty("last_change", out JsonElement u) &&
+                                 u.ValueKind == JsonValueKind.String ? u.GetString() : null;
+                        double.TryParse(LerPropriedade(root, "scan_minutes"),
+                            System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out double m);
+                        minutos = (int)Math.Round(m);
+                    }
+                }
 
-        private void configuracoesCentralToolStripMenuItem_Click(object sender, EventArgs e)
-        {
+                bool mudou = ultima != null && ultima != ultimaAlteracaoServidor;
+                ultimaAlteracaoServidor = ultima;
+                if (!procuraEmCurso)
+                    await ObterDocumentosAtivos();
 
-        }
-
-        private void pedirCookiesToolStripMenuItem_Click_1(object sender, EventArgs e)
-        {
-
+                string quando = string.IsNullOrEmpty(ultima)
+                    ? Idioma.T("nenhuma alteração registada")
+                    : (DateTime.TryParse(ultima, out DateTime data) ? data.ToString("dd/MM/yyyy HH:mm") : ultima);
+                string texto =
+                    (aCorrer
+                        ? Idioma.T("O servidor está a analisar ficheiros agora. A matriz recarrega sozinha quando a " +
+                                   "análise terminar.")
+                        : Idioma.T("O servidor não está a analisar ficheiros neste momento.")) +
+                    "\n\n" + Idioma.T("Última alteração aos documentos deste projeto: ") + quando +
+                    (mudou ? "\n" + Idioma.T("Houve alterações desde a última verificação: a matriz foi recarregada.") : "") +
+                    (minutos > 0
+                        ? "\n\n" + Idioma.T("O servidor procura ficheiros novos sozinho a cada ") + minutos +
+                          Idioma.T(" minutos.")
+                        : "");
+                MessageBox.Show(texto, Idioma.T("Solicitar atualização"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    Idioma.T("Não foi possível obter o estado do servidor:\n\n") + ex.Message,
+                    Idioma.T("Erro de comunicação"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            finally
+            {
+                pedirCookiesToolStripMenuItem.Enabled = true;
+            }
         }
 
 

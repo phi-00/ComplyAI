@@ -25,7 +25,7 @@ os.environ.setdefault("COMPLYAI_CHAT_SLOTS", "1")
 
 from complyai.export import export_matrix
 from complyai.store import Store
-from complyai import chat, config, engine, i18n, llm
+from complyai import auth, chat, config, editing, engine, i18n, llm
 
 from complyai.parser import parse_pdf
 
@@ -79,6 +79,66 @@ app.config["MAX_CONTENT_LENGTH"] = 50 * 1024 * 1024
 
 processing_jobs = {}
 processing_jobs_lock = threading.Lock()
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# Autenticação. Ver / ler os dados é livre (um "guest", sem conta). Editar exige um administrador: a aplicação pede o
+# login no botão "Acesso de administrador", o servidor devolve um token temporário (complyai/auth.py) e cada endpoint
+# de escrita verifica esse token antes de alterar a base de dados. As palavras-passe são guardadas só como hash
+# (Argon2id), nunca em claro nem de forma reversível. Numa instalação real o servidor deve estar atrás de HTTPS para
+# o token e a palavra-passe não viajarem em claro na rede.
+# ------------------------------------------------------------------------------------------------------------------
+def _request_token():
+    """Token da sessão: cabeçalho 'Authorization: Bearer <token>' (preferido), 'X-Auth-Token', ou o corpo/args."""
+    header = request.headers.get("Authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip()
+    return (request.headers.get("X-Auth-Token")
+            or request.args.get("token")
+            or (request.get_json(silent=True) or {}).get("token") or "").strip()
+
+
+def current_session(store):
+    return auth.check_token(store, _request_token())
+
+
+def admin_required(store):
+    """(sessão, None) para um administrador autenticado; (None, resposta de erro) caso contrário."""
+    sess = current_session(store)
+    if sess is None:
+        return None, (jsonify({"error": "Autenticação necessária", "code": "login_required"}), 401)
+    if sess["role"] != "admin":
+        return None, (jsonify({"error": "Apenas administradores podem editar", "code": "admin_required"}), 403)
+    return sess, None
+
+
+@app.route("/auth/login", methods=["POST"])
+def auth_login():
+    data = request.get_json(silent=True) or {}
+    username = (data.get("username") or "").strip()
+    password = data.get("password") or ""
+    if not username or not password:
+        return jsonify({"error": "Utilizador e palavra-passe são obrigatórios"}), 400
+    store = Store(config.DB_PATH)
+    result = auth.login(store, username, password)  # {token, username, role} ou None
+    if result is None:
+        return jsonify({"error": "Credenciais inválidas"}), 401
+    return jsonify(result)
+
+
+@app.route("/auth/logout", methods=["POST"])
+def auth_logout():
+    store = Store(config.DB_PATH)
+    auth.revoke_token(store, _request_token())
+    return jsonify({"status": "ok"})
+
+
+@app.route("/auth/whoami", methods=["GET"])
+def auth_whoami():
+    """Quem está autenticado neste token: {role, username}. Sem token válido = guest (só leitura)."""
+    store = Store(config.DB_PATH)
+    sess = current_session(store)
+    return jsonify(sess if sess else {"role": "guest", "username": None})
 
 
 def clean_context_text(value):
@@ -538,7 +598,10 @@ def its_status():
 @app.route("/its/recheck", methods=["POST"])
 def its_recheck():
     """Botão da aplicação "Verificar documentos com ITs novas": compara de novo os requisitos de todos os projetos
-    com as ITs por verificar (pode demorar de minutos a mais de uma hora)."""
+    com as ITs por verificar (pode demorar de minutos a mais de uma hora). Altera veredictos -> só administradores."""
+    sess, err = admin_required(Store(config.DB_PATH))
+    if err:
+        return err
     return _start_job("recheck", None, run_recheck)
 
 
@@ -730,12 +793,16 @@ def patch_matrix(client, doc_id):
     if get_client_dir(client) is None:
         return jsonify({"error": f"Projeto '{client}' não existe"}), 404
 
+    store = Store(config.DB_PATH)
+    sess, err = admin_required(store)
+    if err:
+        return err
+
     data = request.get_json(silent=True) or {}
     section = (data.get("section") or "").strip()
     if not section:
         return jsonify({"error": "A secção é obrigatória"}), 400
 
-    store = Store(config.DB_PATH)
     ensure_manual_overrides(store)
     store.db.execute(
         """
@@ -756,7 +823,7 @@ def patch_matrix(client, doc_id):
             data.get("wsd"),
             data.get("wptgu"),
             datetime.now(timezone.utc).isoformat(),
-            data.get("updated_by") or "app",
+            sess["username"],
         ),
     )
     store.commit()
@@ -768,12 +835,16 @@ def patch_requirement(client, doc_id, req_id):
     if get_client_dir(client) is None:
         return jsonify({"error": f"Projeto '{client}' não existe"}), 404
 
+    store = Store(config.DB_PATH)
+    sess, err = admin_required(store)
+    if err:
+        return err
+
     data = request.get_json(silent=True) or {}
     status = data.get("status")
     if status not in ("approved", "rejected", "pending"):
         return jsonify({"error": "Estado inválido"}), 400
 
-    store = Store(config.DB_PATH)
     requirement = store.one(
         "SELECT * FROM requirements WHERE id=? AND doc_id=?",
         (req_id, doc_id),
@@ -794,7 +865,7 @@ def patch_requirement(client, doc_id, req_id):
         req_id,
         review_status=status,
         reviewed_at=datetime.now(timezone.utc).isoformat(),
-        reviewed_by=data.get("reviewed_by") or "app",
+        reviewed_by=sess["username"],
     )
     for link in store.q("SELECT id FROM req_it_links WHERE req_id=?", (req_id,)):
         store.update(
@@ -811,8 +882,12 @@ def patch_document_changes(client, doc_id):
     if get_client_dir(client) is None:
         return jsonify({"error": f"Projeto '{client}' não existe"}), 404
 
-    data = request.get_json(silent=True) or {}
     store = Store(config.DB_PATH)
+    sess, err = admin_required(store)
+    if err:
+        return err
+
+    data = request.get_json(silent=True) or {}
     ensure_manual_overrides(store)
     store.db.execute(
         """
@@ -829,7 +904,7 @@ def patch_document_changes(client, doc_id):
     )
 
     now_text = datetime.now(timezone.utc).isoformat()
-    updated_by = data.get("updated_by") or "app"
+    updated_by = sess["username"]
     requirements = data.get("requirements") or {}
     instructions = data.get("instructions") or {}
 
@@ -870,13 +945,19 @@ def patch_document_changes(client, doc_id):
                     store.db.execute(
                         "ALTER TABLE requirements ADD COLUMN reviewed_by TEXT"
                     )
+                old_statement = store.one(
+                    "SELECT statement FROM requirements WHERE id=?", (requirement_id,))["statement"]
                 store.update(
                     "requirements",
                     requirement_id,
                     statement=change["requirement"],
                     reviewed_at=now_text,
                     reviewed_by=updated_by,
+                    edited_by=updated_by,      # a reassess não sobrepõe uma correção humana (engine._protected_req_ids)
+                    edited_at=now_text,
                 )
+                auth.record_edit(store, updated_by, "requirements", requirement_id, "statement",
+                                 old_statement, change["requirement"])
         except Exception:
             pass
 
@@ -910,12 +991,16 @@ def patch_conflict_resolutions(client, doc_id):
     if get_client_dir(client) is None:
         return jsonify({"error": f"Projeto '{client}' não existe"}), 404
 
+    store = Store(config.DB_PATH)
+    sess, err = admin_required(store)
+    if err:
+        return err
+
     data = request.get_json(silent=True) or {}
     resolutions = data.get("resolutions") or []
     if not isinstance(resolutions, list):
         return jsonify({"error": "Formato de resoluções inválido"}), 400
 
-    store = Store(config.DB_PATH)
     cols = {row[1] for row in store.db.execute("PRAGMA table_info(findings)").fetchall()}
     if "resolution" not in cols:
         store.db.execute("ALTER TABLE findings ADD COLUMN resolution TEXT")
@@ -939,7 +1024,7 @@ def patch_conflict_resolutions(client, doc_id):
     )
 
     now_text = datetime.now(timezone.utc).isoformat()
-    updated_by = data.get("updated_by") or "app"
+    updated_by = sess["username"]
     saved = 0
     for resolution in resolutions:
         if not isinstance(resolution, dict):
@@ -982,12 +1067,116 @@ def patch_conflict_resolutions(client, doc_id):
     return jsonify({"status": "ok", "doc_id": doc_id, "resolutions_saved": saved})
 
 
+# ------------------------------------------------------------------------------------------------------------------
+# Edição dos dados canónicos (complyai/editing.py), só para administradores. O que o administrador altera é escrito na
+# própria base de dados do servidor (fica "sincronizado"), registado no histórico de edições com o nome de quem editou,
+# e marca a linha como editada à mão -> uma reanálise posterior não a volta a escrever (engine._protected_req_ids).
+# ------------------------------------------------------------------------------------------------------------------
+@app.route("/projects/<client>/edit/requirement/<int:req_id>", methods=["PATCH"])
+def edit_requirement_data(client, req_id):
+    if get_client_dir(client) is None:
+        return jsonify({"error": f"Projeto '{client}' não existe"}), 404
+    store = Store(config.DB_PATH)
+    sess, err = admin_required(store)
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    fields = {k: v for k, v in data.items() if k in editing.REQ_FIELDS}
+    try:
+        row = editing.edit_requirement(store, sess["username"], req_id, fields)
+    except editing.EditError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "ok", "requirement": dict(row)})
+
+
+@app.route("/projects/<client>/edit/link/<int:link_id>", methods=["PATCH"])
+def edit_link_verdict(client, link_id):
+    """Editar o veredicto / ação / explicação de uma ligação requisito-IT (a célula da matriz). Ao mudar o veredicto,
+    o alerta (conflito / lacuna / IT mais exigente) mostrado na aplicação é acertado em conformidade, sem LLM."""
+    if get_client_dir(client) is None:
+        return jsonify({"error": f"Projeto '{client}' não existe"}), 404
+    store = Store(config.DB_PATH)
+    sess, err = admin_required(store)
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    try:
+        row = editing.edit_link(store, sess["username"], link_id, verdict=data.get("verdict"),
+                                action=data.get("action"), explanation=data.get("explanation"))
+    except editing.EditError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "ok", "link": dict(row)})
+
+
+@app.route("/projects/<client>/edit/finding/<int:finding_id>", methods=["PATCH"])
+def edit_finding_data(client, finding_id):
+    if get_client_dir(client) is None:
+        return jsonify({"error": f"Projeto '{client}' não existe"}), 404
+    store = Store(config.DB_PATH)
+    sess, err = admin_required(store)
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    fields = {k: v for k, v in data.items() if k in editing.FINDING_FIELDS}
+    try:
+        row = editing.edit_finding(store, sess["username"], finding_id, fields)
+    except editing.EditError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"status": "ok", "finding": dict(row)})
+
+
+@app.route("/projects/<client>/edit/section-it", methods=["POST", "DELETE"])
+def edit_section_it(client):
+    """Adicionar (POST) ou remover (DELETE) o mapeamento de uma IT a uma secção da matriz, ou uma exclusão."""
+    if get_client_dir(client) is None:
+        return jsonify({"error": f"Projeto '{client}' não existe"}), 404
+    store = Store(config.DB_PATH)
+    sess, err = admin_required(store)
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    user = sess["username"]
+    try:
+        if request.method == "POST":
+            if data.get("exclude"):
+                editing.add_exclusion(store, user, int(data["doc_id"]), data["section"], data["it_code"],
+                                      reason=data.get("reason") or "excluded by admin")
+            else:
+                editing.add_section_it(store, user, int(data["doc_id"]), data["section"], data["it_code"],
+                                       reason=data.get("reason") or "added by admin")
+        else:  # DELETE
+            if data.get("exclude"):
+                editing.remove_exclusion(store, user, int(data["doc_id"]), data["section"], data["it_code"])
+            elif data.get("row_id") is not None:
+                editing.remove_section_it(store, user, int(data["row_id"]))
+            else:
+                return jsonify({"error": "Falta row_id (ou exclude + doc_id/section/it_code)"}), 400
+    except (editing.EditError, KeyError, ValueError) as exc:
+        return jsonify({"error": f"Pedido inválido: {exc}"}), 400
+    return jsonify({"status": "ok"})
+
+
+@app.route("/projects/<client>/edits", methods=["GET"])
+def get_edits(client):
+    """Histórico de edições (só administradores)."""
+    store = Store(config.DB_PATH)
+    sess, err = admin_required(store)
+    if err:
+        return err
+    limit = request.args.get("limit", default=100, type=int)
+    return jsonify({"edits": [dict(r) for r in editing.recent_edits(store, limit)]})
+
+
 @app.route("/projects/<client>/documents/<int:doc_id>/refresh", methods=["POST"])
 def refresh_document(client, doc_id):
     if get_client_dir(client) is None:
         return jsonify({"error": f"Projeto '{client}' não existe"}), 404
 
     store = Store(config.DB_PATH)
+    sess, err = admin_required(store)
+    if err:
+        return err
+
     document = store.one("SELECT * FROM documents WHERE id=? AND kind='CSR'", (doc_id,))
     if document is None:
         return jsonify({"error": "Documento não encontrado"}), 404
@@ -1215,13 +1404,27 @@ def project_loaded(client):
 
 
 
+def tls_context():
+    """Return (cert_path, key_path) when a TLS certificate is configured and present, else None (plain HTTP).
+    HTTPS encrypts the admin password and login token in transit; without certs the server is HTTP, safe only
+    on localhost. Make a dev certificate with `python tools/make_dev_cert.py`."""
+    if not config.TLS_ENABLED:
+        return None
+    return (str(config.TLS_CERT), str(config.TLS_KEY))
+
+
 def run_server():
     llm.check()
     if SCAN_MINUTES > 0:
         threading.Thread(target=periodic_scan, daemon=True).start()
     if RECHECK_AT:
         threading.Thread(target=nightly_recheck, daemon=True).start()
-    app.run(host="0.0.0.0", port=PORT, debug=False, use_reloader=False)
+    ssl_ctx = tls_context()
+    scheme = "https" if ssl_ctx else "http"
+    print(f"ComplyAI server on {scheme}://localhost:{PORT}"
+          + ("" if ssl_ctx else "  (plain HTTP -- safe only on localhost; see tools/make_dev_cert.py)"),
+          flush=True)
+    app.run(host="0.0.0.0", port=PORT, debug=False, use_reloader=False, ssl_context=ssl_ctx)
 
 #threading.Thread(target=run_server, daemon=True).start()
 

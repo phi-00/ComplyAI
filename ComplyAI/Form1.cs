@@ -3,6 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
 using System.Text.Json;
@@ -13,11 +14,8 @@ namespace ComplyAI
 {
     public partial class Form1 : Form
     {
-        private const string SERVER_URL = "http://localhost:9000";
-        private static readonly HttpClient httpClient = new HttpClient()
-        {
-            Timeout = TimeSpan.FromMinutes(10)
-        };
+        private static readonly string SERVER_URL = Rede.SERVER_URL;
+        private static readonly HttpClient httpClient = Rede.CriarHttpClient(TimeSpan.FromMinutes(10));
 
         private const int WmNclButtonDown = 0x00A1;
         private const int HtCaption = 0x2;
@@ -114,13 +112,11 @@ namespace ComplyAI
             chatEntrada.KeyDown += chatEntrada_KeyDown;
             enviarResolucaoConflitos.Click += enviarResolucaoConflitos_Click;
             requisitosGrid.CellDoubleClick += requisitosGrid_CellDoubleClick;
-            dataGridView1.ReadOnly = false;
-            foreach (DataGridViewColumn column in dataGridView1.Columns)
-                column.ReadOnly = false;
             dataGridView1.CellEndEdit += dataGridView1_CellEndEdit;
             requisitosGrid.CellEndEdit += requisitosGrid_CellEndEdit;
             Load += Form1_Load;
 
+            CriarMenuAdmin();
             CriarMenuIdioma();
             CriarMenuVerificarIts();
             CriarOrdenacaoConflitos();
@@ -129,9 +125,12 @@ namespace ComplyAI
             AplicarEscalaFonte();
             Idioma.Aplicar(this);
             Idioma.Mudou += Idioma_Mudou;
+            Sessao.Mudou += Sessao_Mudou;
+            AplicarSessao();
             FormClosed += (s, e) =>
             {
                 Idioma.Mudou -= Idioma_Mudou;
+                Sessao.Mudou -= Sessao_Mudou;
                 foreach (Font fonte in fontesAplicadas)
                     fonte.Dispose();
                 fontesAplicadas.Clear();
@@ -319,9 +318,150 @@ namespace ComplyAI
             idiomaEn.Checked = Idioma.Ingles;
         }
 
+        // Menu "Acesso de administrador": ver / ler é livre; editar os dados exige um administrador autenticado.
+        // Depois do login, o token vai no cabeçalho Authorization de todos os pedidos e as grelhas ficam editáveis.
+        private ToolStripMenuItem adminMenu;
+
+        private void CriarMenuAdmin()
+        {
+            adminMenu = new ToolStripMenuItem { Tag = "idioma" };   // texto gerido em AtualizarMenuAdmin (tem o nome do utilizador)
+            adminMenu.ForeColor = cooToolStripMenuItem.ForeColor;
+            adminMenu.Font = cooToolStripMenuItem.Font;
+            menuStrip1.Items.Add(adminMenu);
+            AtualizarMenuAdmin();
+        }
+
+        private void AtualizarMenuAdmin()
+        {
+            if (adminMenu == null)
+                return;
+            adminMenu.DropDownItems.Clear();
+            if (Sessao.Admin)
+            {
+                adminMenu.Text = Idioma.T("Administrador: ") + Sessao.NomeApresentado;
+                var sair = new ToolStripMenuItem(Idioma.T("Terminar sessão"));
+                sair.Click += (s, e) => Sessao.Sair();
+                adminMenu.DropDownItems.Add(sair);
+            }
+            else
+            {
+                adminMenu.Text = Idioma.T("Acesso de administrador");
+                var entrar = new ToolStripMenuItem(Idioma.T("Iniciar sessão"));
+                entrar.Click += async (s, e) => await MostrarLogin();
+                adminMenu.DropDownItems.Add(entrar);
+            }
+        }
+
+        private void Sessao_Mudou(object sender, EventArgs e)
+        {
+            AplicarSessao();
+        }
+
+        // Aplica o estado da sessão: o token em todos os pedidos e o que o utilizador pode editar.
+        private void AplicarSessao()
+        {
+            bool admin = Sessao.Admin;
+            httpClient.DefaultRequestHeaders.Authorization =
+                admin ? new AuthenticationHeaderValue("Bearer", Sessao.Token) : null;
+
+            dataGridView1.ReadOnly = !admin;
+            foreach (DataGridViewColumn column in dataGridView1.Columns)
+                column.ReadOnly = !admin;
+            requisitosGrid.ReadOnly = !admin;
+
+            enviarAlteracoesToolStripMenuItem.Enabled = admin;
+            enviarResolucaoConflitos.Enabled = admin;
+
+            AtualizarMenuAdmin();
+        }
+
+        // Pequena caixa de login; em caso de sucesso guarda o token na sessão (Sessao.Entrar).
+        private async Task MostrarLogin()
+        {
+            string user, pass;
+            using (var dialog = new Form())
+            {
+                dialog.Text = Idioma.T("Acesso de administrador");
+                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dialog.StartPosition = FormStartPosition.CenterParent;
+                dialog.MinimizeBox = false;
+                dialog.MaximizeBox = false;
+                dialog.ClientSize = new Size(320, 170);
+
+                var lblUser = new Label { Text = Idioma.T("Utilizador"), Left = 16, Top = 16, Width = 288 };
+                var txtUser = new TextBox { Left = 16, Top = 38, Width = 288 };
+                var lblPass = new Label { Text = Idioma.T("Palavra-passe"), Left = 16, Top = 70, Width = 288 };
+                var txtPass = new TextBox { Left = 16, Top = 92, Width = 288, UseSystemPasswordChar = true };
+                var ok = new Button { Text = Idioma.T("Entrar"), DialogResult = DialogResult.OK, Left = 148, Top = 128, Width = 75 };
+                var cancel = new Button { Text = Idioma.T("Cancelar"), DialogResult = DialogResult.Cancel, Left = 229, Top = 128, Width = 75 };
+                dialog.Controls.AddRange(new Control[] { lblUser, txtUser, lblPass, txtPass, ok, cancel });
+                dialog.AcceptButton = ok;
+                dialog.CancelButton = cancel;
+
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                    return;
+                user = txtUser.Text.Trim();
+                pass = txtPass.Text;
+            }
+            if (user.Length == 0 || pass.Length == 0)
+                return;
+
+            try
+            {
+                string payload = JsonSerializer.Serialize(new { username = user, password = pass });
+                using (var content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json"))
+                using (var response = await httpClient.PostAsync(SERVER_URL + "/auth/login", content))
+                {
+                    string body = await response.Content.ReadAsStringAsync();
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        string msg = Idioma.T("Credenciais inválidas");
+                        try
+                        {
+                            using (var erro = JsonDocument.Parse(body))
+                                if (erro.RootElement.TryGetProperty("error", out var er))
+                                    msg = er.GetString();
+                        }
+                        catch { }
+                        MessageBox.Show(msg, Idioma.T("Acesso de administrador"),
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    using (var doc = JsonDocument.Parse(body))
+                    {
+                        var r = doc.RootElement;
+                        Sessao.Entrar(r.GetProperty("token").GetString(),
+                                      r.GetProperty("username").GetString(),
+                                      r.GetProperty("role").GetString());
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(Idioma.T("Não foi possível iniciar sessão:\n\n") + ex.Message,
+                    Idioma.T("Erro"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        // Para ações iniciadas pelo utilizador: se não for administrador, oferece o login e devolve o estado final.
+        private async Task<bool> ExigirAdmin()
+        {
+            if (Sessao.Admin)
+                return true;
+            var r = MessageBox.Show(
+                Idioma.T("Esta ação precisa de acesso de administrador. Iniciar sessão agora?"),
+                Idioma.T("Acesso de administrador"),
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Information);
+            if (r != DialogResult.OK)
+                return false;
+            await MostrarLogin();
+            return Sessao.Admin;
+        }
+
         private async void Idioma_Mudou(object sender, EventArgs e)
         {
             MarcarIdioma();
+            AtualizarMenuAdmin();
             Idioma.Aplicar(this);
             if (!Visible)
             {
@@ -528,6 +668,8 @@ namespace ComplyAI
 
         private async void verificarIts_Click(object sender, EventArgs e)
         {
+            if (!await ExigirAdmin())
+                return;
             if (procuraEmCurso)
                 return;
             procuraEmCurso = true;
@@ -1642,6 +1784,8 @@ namespace ComplyAI
 
         private async void dataGridView1_CellEndEdit(object sender, DataGridViewCellEventArgs e)
         {
+            if (!Sessao.Admin)        // editar exige administrador (a grelha também está bloqueada)
+                return;
             if (!activeDocumentId.HasValue ||
                 e.RowIndex < 0 ||
                 dataGridView1.Rows[e.RowIndex].Cells.Count < 5)
@@ -1696,6 +1840,8 @@ namespace ComplyAI
             object sender,
             DataGridViewCellEventArgs e)
         {
+            if (!Sessao.Admin)
+                return;
             if (e.RowIndex < 0 ||
                 requisitosGrid.Rows[e.RowIndex].Tag == null ||
                 !activeDocumentId.HasValue)
@@ -1796,6 +1942,8 @@ namespace ComplyAI
             object sender,
             EventArgs e)
         {
+            if (!await ExigirAdmin())
+                return;
             if (!activeDocumentId.HasValue)
             {
                 MessageBox.Show(
@@ -1901,6 +2049,8 @@ namespace ComplyAI
             object sender,
             DataGridViewCellEventArgs e)
         {
+            if (!Sessao.Admin)
+                return;
             if (e.RowIndex < 0 || e.ColumnIndex < 0)
                 return;
 
@@ -1925,6 +2075,8 @@ namespace ComplyAI
             object sender,
             EventArgs e)
         {
+            if (!await ExigirAdmin())
+                return;
             if (!activeDocumentId.HasValue)
             {
                 MessageBox.Show(

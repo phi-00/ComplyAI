@@ -18,6 +18,7 @@
   python -m complyai docs | findings | export <doc_id> | reset
 """
 import argparse
+import getpass
 import glob
 import json
 import logging
@@ -25,7 +26,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import config, engine, i18n, llm
+from . import auth, config, engine, i18n, llm
 from .catalog import load_index
 from .export import export_matrix as _export_one
 from .parser import parse_pdf
@@ -53,6 +54,18 @@ def _load(path: str) -> dict:
     if path.lower().endswith(".json"):
         return json.loads(Path(path).read_text(encoding="utf-8"))
     return parse_pdf(path)
+
+
+def _ask_password() -> str:
+    """Prompt for a password twice without echoing it (never passed on the command line)."""
+    pw = getpass.getpass("Password: ")
+    if pw != getpass.getpass("Repeat password: "):
+        print("passwords did not match", file=sys.stderr)
+        sys.exit(1)
+    if not pw:
+        print("password must not be empty", file=sys.stderr)
+        sys.exit(1)
+    return pw
 
 
 def _expand(patterns):
@@ -105,6 +118,17 @@ def main(argv=None):
     p = sub.add_parser("parse", help="parse a PDF and show its outline and passages (no LLM, no database)")
     p.add_argument("file"); p.add_argument("--json", help="write the ParsedDocument to this file")
     p.add_argument("--text", action="store_true", help="also print every passage")
+    p = sub.add_parser("user", help="manage admin accounts (the login that unlocks editing data)")
+    us = p.add_subparsers(dest="user_cmd", required=True)
+    q = us.add_parser("add", help="create an account"); q.add_argument("username")
+    q.add_argument("--role", choices=auth.ROLES, default="admin")
+    q.add_argument("--password", help="set the password here instead of being prompted (avoid: shell history)")
+    q = us.add_parser("passwd", help="change a password"); q.add_argument("username"); q.add_argument("--password")
+    q = us.add_parser("role", help="change a role"); q.add_argument("username"); q.add_argument("role", choices=auth.ROLES)
+    q = us.add_parser("remove", help="delete an account"); q.add_argument("username")
+    us.add_parser("list", help="list accounts")
+    p = sub.add_parser("edits", help="show the admin edit audit trail")
+    p.add_argument("--limit", type=int, default=50)
     sub.add_parser("reset")
     a = ap.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")  # Portuguese / German text on the Windows console
@@ -233,6 +257,35 @@ def main(argv=None):
 
     elif a.cmd == "export":
         print(export_matrix(store, a.doc_id, a.lang))
+
+    elif a.cmd == "user":
+        if a.user_cmd == "list":
+            rows = auth.list_users(store)
+            if not rows:
+                print("no accounts yet — create one with: python -m complyai user add <username>")
+            for u in rows:
+                print(f"  {u['username']:<20} {u['role']:<6} created {u['created_at'] or '-'}  "
+                      f"last login {u['last_login'] or 'never'}")
+        elif a.user_cmd == "add":
+            pw = a.password or _ask_password()
+            auth.create_user(store, a.username, pw, role=a.role)
+            print(f"created {a.role} {a.username.strip().lower()!r}")
+        elif a.user_cmd == "passwd":
+            pw = a.password or _ask_password()
+            auth.set_password(store, a.username, pw)
+            print(f"password changed for {a.username.strip().lower()!r}")
+        elif a.user_cmd == "role":
+            auth.set_role(store, a.username, a.role)
+            print(f"{a.username.strip().lower()!r} is now {a.role}")
+        elif a.user_cmd == "remove":
+            auth.delete_user(store, a.username)
+            print(f"removed {a.username.strip().lower()!r}")
+
+    elif a.cmd == "edits":
+        from .editing import recent_edits
+        for e in recent_edits(store, a.limit):
+            print(f"  {e['created_at']}  {e['username']:<14} {e['tbl']}#{e['row_id']} {e['field']}: "
+                  f"{(e['old_value'] or '')[:40]!r} -> {(e['new_value'] or '')[:40]!r}")
 
     elif a.cmd == "translate-all":
         docs = a.doc

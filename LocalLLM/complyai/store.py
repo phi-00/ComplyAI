@@ -86,6 +86,21 @@ CREATE TABLE IF NOT EXISTS findings (
   client TEXT, req_id INTEGER, other_req_id INTEGER, it_code TEXT, doc_id INTEGER,
   title TEXT, detail TEXT, action TEXT, status TEXT DEFAULT 'open'
 );
+CREATE TABLE IF NOT EXISTS users (          -- admin accounts (complyai/auth.py); guests need no account
+  username TEXT PRIMARY KEY,
+  role TEXT NOT NULL DEFAULT 'admin',        -- admin | guest
+  pw_hash TEXT NOT NULL,                      -- self-describing: "$argon2id$..." or "scrypt$..."
+  created_at TEXT, last_login TEXT
+);
+CREATE TABLE IF NOT EXISTS sessions (        -- login tokens; the token itself is stored hashed, never in clear
+  token_hash TEXT PRIMARY KEY,
+  username TEXT, role TEXT,
+  created_at TEXT, expires_at TEXT
+);
+CREATE TABLE IF NOT EXISTS edits (           -- audit trail of every admin edit that changed stored data
+  id INTEGER PRIMARY KEY, created_at TEXT, username TEXT,
+  tbl TEXT, row_id INTEGER, field TEXT, old_value TEXT, new_value TEXT
+);
 CREATE INDEX IF NOT EXISTS ix_chunks_doc ON chunks(doc_id);
 CREATE INDEX IF NOT EXISTS ix_req_doc ON requirements(doc_id);
 CREATE INDEX IF NOT EXISTS ix_req_client ON requirements(client, status);
@@ -138,6 +153,15 @@ class Store:
         cols = {r[1] for r in self.db.execute("PRAGMA table_info(chunks)")}
         if "customer" not in cols:
             self.db.execute("ALTER TABLE chunks ADD COLUMN customer TEXT")
+        # edit tracking: a human correction (complyai/auth.py edits) must survive a later reassess
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(requirements)")}
+        if "edited_by" not in cols:
+            self.db.execute("ALTER TABLE requirements ADD COLUMN edited_by TEXT")
+            self.db.execute("ALTER TABLE requirements ADD COLUMN edited_at TEXT")
+        cols = {r[1] for r in self.db.execute("PRAGMA table_info(req_it_links)")}
+        if "edited_by" not in cols:
+            self.db.execute("ALTER TABLE req_it_links ADD COLUMN edited_by TEXT")
+            self.db.execute("ALTER TABLE req_it_links ADD COLUMN edited_at TEXT")
         self.db.commit()
 
     def _backfill_structure(self):

@@ -1349,10 +1349,31 @@ def _final_checks(store: Store, r, it: dict, a: dict):
         a["evidence"] = _source_sentence(store, a["evidence"], it["doc_id"], r["client"])
 
 
+def _protected_req_ids(store: Store, req_ids: list[int]) -> set[int]:
+    """Requirements an admin has corrected by hand (the requirement text itself, or any of its IT links):
+    a reassess leaves these untouched so a later LLM run never silently overwrites a human correction
+    (config.PRESERVE_HUMAN_EDITS; complyai/editing.py stamps edited_by). To re-run one, clear its edit flag."""
+    if not req_ids:
+        return set()
+    marks = ",".join("?" * len(req_ids))
+    out = {r["id"] for r in store.q(
+        f"SELECT id FROM requirements WHERE id IN ({marks}) AND edited_by IS NOT NULL", req_ids)}
+    out |= {r["req_id"] for r in store.q(
+        f"SELECT DISTINCT req_id FROM req_it_links WHERE req_id IN ({marks}) AND edited_by IS NOT NULL", req_ids)}
+    return out
+
+
 def assess_requirements(store: Store, req_ids: list[int]):
     """For each requirement: retrieve the closest IT rules/passages and IT index titles, let the LLM judge
     each IT (with the IT's profile and rules), re-check every flagged item with a strict verification pass
     (reasoning mode), store the links and raise CONFLICT / GAP findings."""
+    if not req_ids:
+        return
+    if config.PRESERVE_HUMAN_EDITS:
+        protected = _protected_req_ids(store, req_ids)
+        if protected:
+            log.info("keeping %d human-edited requirement(s) unchanged: %s", len(protected), sorted(protected))
+            req_ids = [i for i in req_ids if i not in protected]
     if not req_ids:
         return
     marks = ",".join("?" * len(req_ids))

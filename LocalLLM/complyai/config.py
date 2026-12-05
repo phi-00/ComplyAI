@@ -154,3 +154,23 @@ JUDGE_PROMPT_CHARS = int((NUM_CTX - 600) * 3.6)
 # Chunking
 CHUNK_MAX_CHARS = 1800       # parser chunks (unit of requirement extraction)
 IT_WINDOW_CHARS = 700        # IT retrieval windows (unit of semantic search)
+
+# --- Authentication (complyai/auth.py) -------------------------------------------------------------------
+# Admins log in to edit data; guests need no account and get read-only access. Passwords are stored as a
+# self-describing one-way hash (Argon2id when argon2-cffi is installed, else stdlib scrypt) -- never encrypted.
+AUTH_SCHEME = os.getenv("COMPLYAI_AUTH_SCHEME", "argon2")     # "argon2" (preferred) | "scrypt" (no dependency)
+TOKEN_TTL_HOURS = int(os.getenv("COMPLYAI_TOKEN_TTL_HOURS", "8"))   # a login token expires after this many hours
+# A reassess leaves requirements an admin has corrected by hand untouched (engine._protected_req_ids), so an LLM
+# re-run never silently overwrites a human correction. Set to 0 to let a reassess overwrite edited rows too.
+PRESERVE_HUMAN_EDITS = os.getenv("COMPLYAI_PRESERVE_HUMAN_EDITS", "1") == "1"
+
+# --- TLS / HTTPS (server.py) -------------------------------------------------------------------------------
+# The server speaks HTTPS when a certificate and its private key are present, so the admin password and the
+# login token are encrypted in transit and a man-in-the-middle on the network cannot read or alter them (see
+# README, "Man-in-the-middle"). Without the files it falls back to plain HTTP, which is safe only on localhost.
+# Make a self-signed development certificate with `python tools/make_dev_cert.py --out <certs dir>`; on a real
+# deployment point these at a certificate signed by a CA the client trusts. COMPLYAI_TLS=0 forces plain HTTP.
+CERTS_DIR = Path(os.getenv("COMPLYAI_CERTS_DIR", ROOT / "certs"))
+TLS_CERT = Path(os.getenv("COMPLYAI_TLS_CERT", CERTS_DIR / "complyai.crt"))
+TLS_KEY = Path(os.getenv("COMPLYAI_TLS_KEY", CERTS_DIR / "complyai.key"))
+TLS_ENABLED = os.getenv("COMPLYAI_TLS", "1") != "0" and TLS_CERT.exists() and TLS_KEY.exists()

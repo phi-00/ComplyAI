@@ -1,5 +1,7 @@
 __pycache__/
 *.pyc
+# TLS: certificates and private keys are per-machine secrets; make one with tools/make_dev_cert.py
+certs/
 # documents provided by LEONI (filled forms, brief): kept local, see README
 /IT-3535-11-*.xlsx
 /LEONI-Comply-AI*.pdf

@@ -85,3 +85,15 @@ C:\Users\fsiqe\Documents\ComplyAI\ComplyAI\obj\font-check\System.Runtime.Compile
 C:\Users\fsiqe\Documents\ComplyAI\ComplyAI\obj\font-check\System.Text.Encodings.Web.xml
 C:\Users\fsiqe\Documents\ComplyAI\ComplyAI\obj\font-check\System.Text.Json.xml
 C:\Users\fsiqe\Documents\ComplyAI\ComplyAI\obj\font-check\System.Threading.Tasks.Extensions.xml
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\build_out\ComplyAI.exe.config
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\build_out\ComplyAI.exe
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\build_out\ComplyAI.pdb
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\app_build\ComplyAI.exe.config
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\app_build\ComplyAI.exe
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\app_build\ComplyAI.pdb
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\app_build2\ComplyAI.exe.config
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\app_build2\ComplyAI.exe
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\app_build2\ComplyAI.pdb
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\app_build3\ComplyAI.exe.config
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\app_build3\ComplyAI.exe
+C:\Users\gugus\AppData\Local\Temp\claude\s\633864093603\scratchpad\app_build3\ComplyAI.pdb

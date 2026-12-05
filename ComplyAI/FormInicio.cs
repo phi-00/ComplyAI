@@ -3,6 +3,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -14,12 +15,9 @@ namespace ComplyAI
 {
     public partial class FormInicio : Form
     {
-        private const string SERVER_URL = "http://localhost:9000";
+        private static readonly string SERVER_URL = Rede.SERVER_URL;
 
-        private static readonly HttpClient httpClient = new HttpClient()
-        {
-            Timeout = TimeSpan.FromMinutes(5)
-        };
+        private static readonly HttpClient httpClient = Rede.CriarHttpClient(TimeSpan.FromMinutes(5));
 
         private readonly string PROJECTS_DIR =
             Path.Combine(
@@ -48,9 +46,20 @@ namespace ComplyAI
             btnEn = CriarBotaoIdioma("EN", "en", btnMinimizar.Left - 48);
             btnPt = CriarBotaoIdioma("PT", "pt", btnEn.Left - 44);
 
+            // Botão de acesso de administrador na barra de cima (à esquerda das línguas). Ver / ler é livre; editar
+            // exige um login de administrador. A sessão é partilhada por toda a aplicação (Sessao.cs), tal como o
+            // idioma: entrar aqui já deixa a janela do projeto editável quando ela abrir.
+            btnAdmin = CriarBotaoAdmin(btnPt.Left - 12);
+
             AplicarIdioma();
+            AplicarSessaoInicio();
             Idioma.Mudou += Idioma_Mudou;
-            FormClosed += (s, e) => Idioma.Mudou -= Idioma_Mudou;
+            Sessao.Mudou += Sessao_Mudou;
+            FormClosed += (s, e) =>
+            {
+                Idioma.Mudou -= Idioma_Mudou;
+                Sessao.Mudou -= Sessao_Mudou;
+            };
 
             // O conteúdo da página inicial foi desenhado para 900 x 550: fica centrado quando a janela é maior
             // (maximizada, ou depois de ter mostrado um projeto, que precisa de mais espaço)
@@ -178,8 +187,141 @@ namespace ComplyAI
         private async void Idioma_Mudou(object sender, EventArgs e)
         {
             AplicarIdioma();
+            AtualizarBotaoAdmin();   // o texto do botão tem o nome do utilizador; refazer depois de traduzir
             if (!verificacaoEmCurso)
                 await VerificarLigacaoServidor();
+        }
+
+        // ---- Acesso de administrador (login) na página inicial -------------------------------------------------
+        private readonly Button btnAdmin;
+
+        private Button CriarBotaoAdmin(int direita)
+        {
+            const int largura = 200;
+            var botao = new Button
+            {
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                BackColor = barraSuperior.BackColor,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5F),
+                ForeColor = Color.White,
+                Location = new Point(direita - largura, 0),
+                Size = new Size(largura, 42),
+                Cursor = Cursors.Hand,
+                TextAlign = ContentAlignment.MiddleRight,
+                UseVisualStyleBackColor = false
+            };
+            botao.FlatAppearance.BorderSize = 0;
+            botao.FlatAppearance.MouseOverBackColor = Color.FromArgb(20, 85, 165);
+            botao.Click += async (s, e) => await AlternarAdmin();
+            barraSuperior.Controls.Add(botao);
+            return botao;
+        }
+
+        private void AtualizarBotaoAdmin()
+        {
+            if (btnAdmin == null)
+                return;
+            btnAdmin.Text = Sessao.Admin
+                ? Idioma.T("Administrador: ") + Sessao.NomeApresentado
+                : Idioma.T("Acesso de administrador");
+        }
+
+        private void Sessao_Mudou(object sender, EventArgs e)
+        {
+            AplicarSessaoInicio();
+        }
+
+        // O token acompanha os pedidos desta janela (leitura não precisa dele, mas fica coerente com a do projeto)
+        private void AplicarSessaoInicio()
+        {
+            httpClient.DefaultRequestHeaders.Authorization =
+                Sessao.Admin ? new AuthenticationHeaderValue("Bearer", Sessao.Token) : null;
+            AtualizarBotaoAdmin();
+        }
+
+        // Guest -> abre o login; administrador -> oferece terminar a sessão
+        private async Task AlternarAdmin()
+        {
+            if (Sessao.Admin)
+            {
+                var r = MessageBox.Show(
+                    Idioma.T("Terminar a sessão de administrador?"),
+                    Idioma.T("Acesso de administrador"),
+                    MessageBoxButtons.OKCancel, MessageBoxIcon.Question);
+                if (r == DialogResult.OK)
+                    Sessao.Sair();
+                return;
+            }
+            await MostrarLogin();
+        }
+
+        // Pequena caixa de login; em caso de sucesso guarda o token na sessão partilhada (Sessao.Entrar).
+        private async Task MostrarLogin()
+        {
+            string user, pass;
+            using (var dialog = new Form())
+            {
+                dialog.Text = Idioma.T("Acesso de administrador");
+                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dialog.StartPosition = FormStartPosition.CenterParent;
+                dialog.MinimizeBox = false;
+                dialog.MaximizeBox = false;
+                dialog.ClientSize = new Size(320, 170);
+
+                var lblUser = new Label { Text = Idioma.T("Utilizador"), Left = 16, Top = 16, Width = 288 };
+                var txtUser = new TextBox { Left = 16, Top = 38, Width = 288 };
+                var lblPass = new Label { Text = Idioma.T("Palavra-passe"), Left = 16, Top = 70, Width = 288 };
+                var txtPass = new TextBox { Left = 16, Top = 92, Width = 288, UseSystemPasswordChar = true };
+                var ok = new Button { Text = Idioma.T("Entrar"), DialogResult = DialogResult.OK, Left = 148, Top = 128, Width = 75 };
+                var cancel = new Button { Text = Idioma.T("Cancelar"), DialogResult = DialogResult.Cancel, Left = 229, Top = 128, Width = 75 };
+                dialog.Controls.AddRange(new Control[] { lblUser, txtUser, lblPass, txtPass, ok, cancel });
+                dialog.AcceptButton = ok;
+                dialog.CancelButton = cancel;
+
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                    return;
+                user = txtUser.Text.Trim();
+                pass = txtPass.Text;
+            }
+            if (user.Length == 0 || pass.Length == 0)
+                return;
+
+            try
+            {
+                string payload = JsonSerializer.Serialize(new { username = user, password = pass });
+                using (var content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json"))
+                using (var response = await httpClient.PostAsync(SERVER_URL + "/auth/login", content))
+                {
+                    string body = await response.Content.ReadAsStringAsync();
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        string msg = Idioma.T("Credenciais inválidas");
+                        try
+                        {
+                            using (var erro = JsonDocument.Parse(body))
+                                if (erro.RootElement.TryGetProperty("error", out var er))
+                                    msg = er.GetString();
+                        }
+                        catch { }
+                        MessageBox.Show(msg, Idioma.T("Acesso de administrador"),
+                            MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    using (var doc = JsonDocument.Parse(body))
+                    {
+                        var r = doc.RootElement;
+                        Sessao.Entrar(r.GetProperty("token").GetString(),
+                                      r.GetProperty("username").GetString(),
+                                      r.GetProperty("role").GetString());
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(Idioma.T("Não foi possível iniciar sessão:\n\n") + ex.Message,
+                    Idioma.T("Erro"), MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private async void FormInicio_Load(object sender, EventArgs e)

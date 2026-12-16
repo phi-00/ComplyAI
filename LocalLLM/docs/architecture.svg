@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="930" viewBox="0 0 1280 930" font-family="Helvetica, Arial, sans-serif">
+
+  <rect width="1280" height="930" fill="#fff"/>
+  <text x="40" y="38" font-size="18" font-weight="600" fill="#222">COMPLY-AI: system architecture</text>
+
+  <!-- Client PC -->
+  <rect x="40" y="58" width="560" height="125" fill="none" stroke="#888" stroke-dasharray="5 4"/>
+  <text x="52" y="76" font-size="12.5" font-weight="600" fill="#666">Client PC</text>
+  <rect x="60" y="92" width="150" height="60" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="135" y="117" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">LEONI user</text>
+  <text x="135" y="136" font-size="12" fill="#444" text-anchor="middle">quality engineer</text>
+  <rect x="270" y="87" width="300" height="70" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="420" y="113" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">ComplyAI app</text>
+  <text x="420" y="132" font-size="12" fill="#444" text-anchor="middle">C# WinForms · matrix, alerts, chat, EN/PT</text>
+  <path d="M210,122 L268,122" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="268.0,122.0 259.0,126.0 259.0,118.0" fill="#333"/>
+
+  <!-- Server machine -->
+  <rect x="25" y="210" width="1230" height="670" fill="none" stroke="#888" stroke-dasharray="5 4"/>
+  <text x="37" y="228" font-size="12.5" font-weight="600" fill="#666">Server machine (on-premise, runs offline)</text>
+
+  <path d="M420,159 L420,233" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="420.0,233.0 416.0,224.0 424.0,224.0" fill="#333"/><polygon points="420.0,159.0 424.0,168.0 416.0,168.0" fill="#333"/>
+  <text x="430" y="200" font-size="11.5" fill="#555">HTTPS / JSON</text>
+
+  <rect x="300" y="235" width="520" height="95" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="560" y="259" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">server.py (Flask)</text>
+  <text x="560" y="280" font-size="12" fill="#444" text-anchor="middle">REST API · admin login (token) · HTTPS</text>
+  <text x="560" y="298" font-size="12" fill="#444" text-anchor="middle">folder scan every 10 min · nightly re-check for new ITs</text>
+  <text x="560" y="316" font-size="12" fill="#444" text-anchor="middle">language switch (?lang=en|pt)</text>
+
+  <rect x="900" y="240" width="310" height="85" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="1055" y="263" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">files/ (project folder)</text>
+  <text x="1055" y="284" font-size="12" fill="#444" text-anchor="middle">&lt;customer&gt;/  customer PDFs (CSR, specs)</text>
+  <text x="1055" y="302" font-size="12" fill="#444" text-anchor="middle">ITs/  LEONI IT PDFs + IT index .xlsx</text>
+  <path d="M900,282 L822,282" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="822.0,282.0 831.0,278.0 831.0,286.0" fill="#333"/>
+  <text x="861" y="274" font-size="11.5" fill="#555" text-anchor="middle">new PDFs</text>
+
+  <path d="M560,330 L560,378" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="560.0,378.0 556.0,369.0 564.0,369.0" fill="#333"/>
+  <text x="570" y="360" font-size="11.5" fill="#555">Python function calls</text>
+
+  <!-- AI engine -->
+  <rect x="45" y="380" width="1190" height="340" fill="#f5f6f7" stroke="#555" stroke-width="1.2"/>
+  <text x="57" y="400" font-size="12.5" font-weight="600" fill="#444">AI engine: complyai/ (Python)</text>
+
+  <rect x="70" y="420" width="200" height="120" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="170" y="446" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">parser.py</text>
+  <text x="170" y="468" font-size="12" fill="#444" text-anchor="middle">PDF → clean text</text>
+  <text x="170" y="486" font-size="12" fill="#444" text-anchor="middle">headings, sections,</text>
+  <text x="170" y="504" font-size="12" fill="#444" text-anchor="middle">tables as rows</text>
+
+  <rect x="320" y="420" width="260" height="120" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="450" y="446" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">engine.py: ingest</text>
+  <text x="450" y="468" font-size="12" fill="#444" text-anchor="middle">LLM extracts customer</text>
+  <text x="450" y="486" font-size="12" fill="#444" text-anchor="middle">requirements and IT rules</text>
+  <text x="450" y="504" font-size="12" fill="#444" text-anchor="middle">compares with previous version</text>
+  <text x="450" y="522" font-size="12" fill="#444" text-anchor="middle">(new / changed / removed)</text>
+
+  <rect x="630" y="420" width="300" height="120" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="780" y="446" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">engine.py: assess</text>
+  <text x="645" y="468" font-size="12" fill="#444">1  find candidate ITs (embeddings)</text>
+  <text x="645" y="486" font-size="12" fill="#444">2  judge: compliant / gap / conflict</text>
+  <text x="645" y="504" font-size="12" fill="#444">3  verify + checks in code</text>
+  <text x="660" y="522" font-size="12" fill="#444">(quotes, numbers, conflicts)</text>
+
+  <rect x="980" y="420" width="230" height="120" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="1095" y="446" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">store.py</text>
+  <text x="1095" y="468" font-size="12" fill="#444" text-anchor="middle">database layer</text>
+  <text x="1095" y="486" font-size="12" fill="#444" text-anchor="middle">requirements, IT links,</text>
+  <text x="1095" y="504" font-size="12" fill="#444" text-anchor="middle">alerts, users, edits</text>
+
+  <path d="M270,480 L318,480" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="318.0,480.0 309.0,484.0 309.0,476.0" fill="#333"/>
+  <path d="M580,480 L628,480" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="628.0,480.0 619.0,484.0 619.0,476.0" fill="#333"/>
+  <path d="M930,480 L978,480" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="978.0,480.0 969.0,484.0 969.0,476.0" fill="#333"/>
+
+  <!-- second row -->
+  <rect x="70" y="590" width="180" height="80" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="160" y="616" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">prompts.py</text>
+  <text x="160" y="637" font-size="12" fill="#444" text-anchor="middle">prompts and</text>
+  <text x="160" y="654" font-size="12" fill="#444" text-anchor="middle">JSON schemas</text>
+
+  <rect x="300" y="590" width="280" height="80" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="440" y="616" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">llm.py</text>
+  <text x="440" y="637" font-size="12" fill="#444" text-anchor="middle">the only client for the models</text>
+  <text x="440" y="654" font-size="12" fill="#444" text-anchor="middle">grounding rule on every call</text>
+
+  <path d="M250,630 L298,630" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="298.0,630.0 289.0,634.0 289.0,626.0" fill="#333"/>
+  <path d="M450,540 L450,588" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="450.0,588.0 446.0,579.0 454.0,579.0" fill="#333"/>
+  <path d="M680,540 L680,630 L582,630" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="582.0,630.0 591.0,626.0 591.0,634.0" fill="#333"/>
+
+  <path d="M1095,540 L1095,568" stroke="#333" stroke-width="1.2" fill="none"/>
+  <path d="M775,568 L1149,568" stroke="#333" stroke-width="1.2" fill="none"/>
+  <path d="M775,568 L775,588" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="775.0,588.0 771.0,579.0 779.0,579.0" fill="#333"/>
+  <path d="M901,568 L901,588" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="901.0,588.0 897.0,579.0 905.0,579.0" fill="#333"/>
+  <path d="M1023,568 L1023,588" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="1023.0,588.0 1019.0,579.0 1027.0,579.0" fill="#333"/>
+  <path d="M1149,568 L1149,588" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="1149.0,588.0 1145.0,579.0 1153.0,579.0" fill="#333"/>
+
+  <rect x="720" y="590" width="110" height="80" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="775" y="616" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">export.py</text>
+  <text x="775" y="637" font-size="12" fill="#444" text-anchor="middle">Excel in</text>
+  <text x="775" y="654" font-size="12" fill="#444" text-anchor="middle">LEONI's form</text>
+
+  <rect x="846" y="590" width="110" height="80" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="901" y="616" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">chat.py</text>
+  <text x="901" y="637" font-size="12" fill="#444" text-anchor="middle">chatbot over</text>
+  <text x="901" y="654" font-size="12" fill="#444" text-anchor="middle">project data</text>
+
+  <rect x="968" y="590" width="110" height="80" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="1023" y="616" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">i18n.py</text>
+  <text x="1023" y="637" font-size="12" fill="#444" text-anchor="middle">English /</text>
+  <text x="1023" y="654" font-size="12" fill="#444" text-anchor="middle">Portuguese</text>
+
+  <rect x="1094" y="590" width="110" height="80" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="1149" y="612" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">auth.py</text>
+  <text x="1149" y="630" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">editing.py</text>
+  <text x="1149" y="652" font-size="12" fill="#444" text-anchor="middle">login, edits</text>
+
+  <!-- bottom row -->
+  <path d="M440,670 L440,768" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="440.0,768.0 436.0,759.0 444.0,759.0" fill="#333"/>
+  <text x="450" y="735" font-size="11.5" fill="#555">HTTP localhost:11434</text>
+
+  <rect x="270" y="770" width="340" height="80" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="440" y="795" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">Ollama (local GPU)</text>
+  <text x="440" y="816" font-size="12" fill="#444" text-anchor="middle">qwen3:8b: extraction, judge, chat</text>
+  <text x="440" y="834" font-size="12" fill="#444" text-anchor="middle">bge-m3: embeddings (similarity search)</text>
+
+  <path d="M775,670 L775,768" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="775.0,768.0 771.0,759.0 779.0,759.0" fill="#333"/>
+  <rect x="690" y="770" width="200" height="80" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="790" y="795" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">Excel matrices</text>
+  <text x="790" y="816" font-size="12" fill="#444" text-anchor="middle">IT 3535-11 Annex 5</text>
+  <text x="790" y="834" font-size="12" fill="#444" text-anchor="middle">EN and PT versions</text>
+
+  <path d="M1210,480 L1222,480 L1222,808 L1162,808" stroke="#333" stroke-width="1.2" fill="none"/><polygon points="1162.0,808.0 1171.0,804.0 1171.0,812.0" fill="#333"/>
+  <path d="M1010,772 L1010,840 A75,12 0 0 0 1160,840 L1160,772" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <ellipse cx="1085" cy="772" rx="75" ry="12" fill="#fff" stroke="#333" stroke-width="1.2"/>
+  <text x="1085" y="808" font-size="13.5" font-weight="600" fill="#222" text-anchor="middle">complyai.db</text>
+  <text x="1085" y="827" font-size="12" fill="#444" text-anchor="middle">SQLite</text>
+
+  <text x="40" y="910" font-size="11.5" fill="#555">The app talks only to server.py. All AI runs on the server machine: no document leaves the company network.</text>
+</svg>

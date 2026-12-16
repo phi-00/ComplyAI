@@ -29,6 +29,7 @@ def _find_header(rows):
 
 
 def load_index(store: Store, path: str | Path) -> int:
+    """Load one LEONI WI / IC index spreadsheet into `it_catalog` (code, title, process, ISO clause, title embedding); returns the number of rows."""
     path = Path(path)
     ws = openpyxl.load_workbook(path, read_only=True, data_only=True).worksheets[0]
     rows = [r for r in ws.iter_rows(values_only=True)]

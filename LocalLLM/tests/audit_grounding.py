@@ -9,8 +9,6 @@ model wrote is really in the source text it was given.
     python tests/audit_grounding.py data/complyai.db
     python tests/audit_grounding.py --judge-runs          # every setup of tests/eval_judge.py, one line each
 """
-import json
-import re
 import sqlite3
 import sys
 from pathlib import Path

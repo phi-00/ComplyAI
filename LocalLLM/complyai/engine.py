@@ -236,6 +236,7 @@ def _build_it_knowledge(store: Store, doc_id: int, code: str, title: str, profil
         return
 
     def rules_of(c):
+        """Ask the LLM for the rules of one IT passage; drop any rule whose numbers are not in the passage (context lock)."""
         section = where(c) + (f" (column for customer {c['customer']})" if c["customer"] else "")
         try:
             out = llm.chat_json(prompts.IT_RULES_SYSTEM, prompts.it_rules_user(code, title, section, c["text"]),
@@ -327,6 +328,7 @@ def recheck_for_it(store: Store, it_code: str, it_doc_id: int) -> int:
 # =============================================================================================
 def ingest_csr(store: Store, parsed: dict, client: str | None = None, code: str | None = None,
                version: str | None = None, title: str | None = None, max_chunks: int | None = None) -> dict:
+    """Ingest a parsed customer document: detect a new version, extract requirements, compare them with the ITs, raise alerts. Resumable after an interruption."""
     parsed = _normalize(parsed)
     file_hash = _hash(parsed)
     existing = store.one("SELECT * FROM documents WHERE file_hash=? AND kind='CSR'", (file_hash,))
@@ -559,6 +561,7 @@ def map_sections(store: Store, doc_id: int) -> int:
         jobs.append((heading, statements, cands))
 
     def pick(job):
+        """Ask the LLM which candidate ITs govern one section's requirements."""
         heading, statements, cands = job
         if not cands:
             return job, []
@@ -666,6 +669,7 @@ def _ground_numbers(items: list) -> list:
     """Every number in a statement must exist in the source passage (catches '4,8 horas' for '48 horas').
     Mismatches get one targeted repair call; if still wrong the requirement is kept but marked."""
     def check(item):
+        """Make sure the numbers of a statement appear in its source passage; if not, ask the LLM to correct it once."""
         c, r = item
         if _numbers_ok(r["statement"], c["text"]):
             return item
@@ -1322,7 +1326,6 @@ def _pick_its(r, cands: list[tuple], rel: list[float], knowledge: dict) -> list[
 
 
 ALERT_TYPE = {"conflict": ("CONFLICT", "high"), "partial": ("GAP", "medium"), "stricter": ("IT_STRICTER", "low")}
-ALERT_FINDINGS = tuple(t for t, _ in ALERT_TYPE.values())
 
 
 def _final_checks(store: Store, r, it: dict, a: dict):
@@ -1421,6 +1424,7 @@ def assess_requirements(store: Store, req_ids: list[int]):
         _it_sentences(store, doc_id)  # evidence lookup tables, built here so the worker threads never read the DB
 
     def judge(job):
+        """Ask the LLM how each candidate IT relates to one requirement (compliant / partial / conflict / not related), shortening the context to fit NUM_CTX."""
         r, its, index = job
         user = prompts.assess_user(r["client"], r, its, index)
         over = len(prompts.ASSESS_SYSTEM) + len(user) - config.JUDGE_PROMPT_CHARS

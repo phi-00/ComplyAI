@@ -34,6 +34,7 @@ def mask_values(text: str) -> str:
 
 
 def sentences(text: str) -> list[str]:
+    """Split a passage into sentences, merging fragments shorter than MIN_SENTENCE into their neighbour."""
     out = []
     for s in (p.strip() for p in _SPLIT.split(text)):
         if not s:

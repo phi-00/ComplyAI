@@ -301,6 +301,7 @@ class View:
         return found
 
     def rows(self, table: str, rows, cols=None, key: str = "id") -> list[dict]:
+        """Replace the translatable columns of `rows` with their stored translation (original kept when none or stale); returns plain dicts."""
         rows = [dict(r) for r in rows]
         if not rows:
             return rows

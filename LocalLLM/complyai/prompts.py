@@ -206,6 +206,7 @@ Usually 0-2 codes; empty list if none clearly fits."""
 
 
 def assess_schema(it_codes: list[str], index_codes: list[str]) -> dict:
+    """JSON schema of the judge's answer: reasoning fields first, then one assessment per IT (codes restricted to those shown)."""
     return {
         "type": "object",
         "properties": {
@@ -244,6 +245,7 @@ def context_block(req) -> list[str]:
 
 
 def assess_user(client: str, req: dict, its: dict[str, dict], index: list[dict]) -> str:
+    """User message of the judge: the requirement with its customer context, then the IT excerpts and the index titles."""
     parent = _field(req, "parent_section")
     where = " > ".join(dict.fromkeys(s for s in (parent, req["section"]) if s)) or "-"
     parts = [f"CUSTOMER REQUIREMENT ({client}, {req['doc']}, section {where}, p.{req['page']}):",
@@ -436,6 +438,7 @@ VERIFY_SCHEMA = {
 
 
 def verify_user(client: str, req, it: dict, first_verdict: str, first_explanation: str) -> str:
+    """User message of the verifier: the requirement, the single IT and the first verdict to double-check."""
     rules = "\n".join(f"- {r}" for r in it.get("rules", [])) or "(none extracted)"
     prof = it.get("profile") or {}
     ctx = "\n".join(context_block(req))
@@ -464,6 +467,7 @@ references or forms lists ALWAYS get an empty list, even if their text mentions 
 
 
 def section_schema(codes: list[str]) -> dict:
+    """JSON schema of the section-mapping answer: selected IT codes (restricted to the candidates) with a reason each."""
     return {
         "type": "object",
         "properties": {

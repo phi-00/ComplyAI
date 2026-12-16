@@ -30,6 +30,8 @@ command line: `python -m complyai <command>`.
 | [`catalog.py`](../complyai/catalog.py) | Loads LEONI's IT index spreadsheets (~300 ITs), so a requirement can point to an IT whose PDF is not loaded |
 | [`export.py`](../complyai/export.py) | Excel matrix in LEONI's form IT 3535-11 Anexo 5, plus detail sheets |
 | [`config.py`](../complyai/config.py) | All settings (models, limits, thresholds); each one can be changed with an environment variable |
+| [`auth.py`](../complyai/auth.py) | Admin accounts and login: passwords stored only as a one-way hash (Argon2id), login tokens, and the admin-vs-guest check the server uses before any edit |
+| [`editing.py`](../complyai/editing.py) | The admin edits (verdict / action, requirement text, section↔IT mappings): writes them to the database, keeps the alerts in sync, records who changed what, and marks a row so a later re-analysis does not overwrite the correction |
 | [`rerank.py`](../complyai/rerank.py) | Optional reranker; off, because it was measured and did not help |
 | [`templates/`](../complyai/templates) | Empty copies of LEONI's forms: **A5** (correspondence matrix) and **A4** (conformity analysis, used for the review workbook) |
 
@@ -53,7 +55,7 @@ command line: `python -m complyai <command>`.
 | Fast, no LLM | [`test_units.py`](../tests/test_units.py) (rule-based helpers, < 1 s), [`test_parser.py`](../tests/test_parser.py) (parser on the real PDFs, ~1 min), [`audit_grounding.py`](../tests/audit_grounding.py) (are the AI's quotes and numbers really in the source text?) |
 | Needs Ollama | [`scenario.py`](../tests/scenario.py) (end-to-end test with known answers, ~10 min), [`test_resume.py`](../tests/test_resume.py) (recovery after an interrupted run) |
 | Accuracy | [`eval_judge.py`](../tests/eval_judge.py) + [`make_judge_set.py`](../tests/make_judge_set.py) (labelled test set for the compliance judge), [`eval_cummins.py`](../tests/eval_cummins.py) (comparison with LEONI's Cummins matrix), [`eval_rerank.py`](../tests/eval_rerank.py) (reranker only), [`review_regression.py`](../tests/review_regression.py) (the alerts of the first expert review, re-checked on a copy of the database) |
-| One-off / reports | [`bench.py`](../tests/bench.py) (speed at different parallel settings), [`report_docs.py`](../tests/report_docs.py) (summary per document), [`verify_experiment.py`](../tests/verify_experiment.py) (another model for the verification step) |
+| One-off / reports | [`bench.py`](../tests/bench.py) (speed at different parallel settings), [`report_docs.py`](../tests/report_docs.py) (summary per document) |
 | [`fixtures/`](../tests/fixtures) | Test inputs: two revisions of a synthetic John Deere standard, a changed WI 3600-11, the judge test set, hand labels for the reranker, the expected results of the reviewed alerts |
 
 ## `tools/`
@@ -65,10 +67,12 @@ command line: `python -m complyai <command>`.
 | [`review_sheet.py`](../tools/review_sheet.py) | Alert review workbook for a LEONI expert, in form A4 |
 | [`make_a4_template.py`](../tools/make_a4_template.py) | Builds the empty A4 template from LEONI's filled form |
 | [`mock_its.py`](../tools/mock_its.py), [`build_demo.py`](../tools/build_demo.py) | Create the synthetic ITs and the demo database |
+| [`make_dev_cert.py`](../tools/make_dev_cert.py) | Makes a self-signed TLS certificate so the server can serve HTTPS (encrypts the login in transit); prints the fingerprint the app pins |
 
 ## Not in the repository
 
 - `data/`: database, exports, logs, snapshots (created by the engine).
+- `certs/`: the server's TLS certificate and private key (a per-machine secret; made with `tools/make_dev_cert.py`).
 - `Leoni/`, `Cliente/`: the ITs, index spreadsheets and customer standards provided by LEONI.
 - LEONI's filled forms and the project brief.
 

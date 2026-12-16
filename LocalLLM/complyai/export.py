@@ -129,8 +129,8 @@ def export_matrix(store: Store, doc_id: int, path=None, lang=None, labels: bool 
     reqs = view.rows("requirements", store.q("SELECT * FROM requirements WHERE doc_id=? ORDER BY page, id",
                                              (doc_id,)))
     links = {}
-    for l in view.rows("req_it_links", store.q(f"SELECT * FROM req_it_links WHERE req_id IN (SELECT id FROM "
-                                               f"requirements WHERE doc_id=?) ORDER BY score DESC", (doc_id,))):
+    for l in view.rows("req_it_links", store.q("SELECT * FROM req_it_links WHERE req_id IN (SELECT id FROM "
+                                               "requirements WHERE doc_id=?) ORDER BY score DESC", (doc_id,))):
         links.setdefault(l["req_id"], []).append(l)
 
     # mock ITs (tools/mock_its.py): their content is invented, so every verdict based on them is marked

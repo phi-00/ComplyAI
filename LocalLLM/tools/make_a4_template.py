@@ -35,7 +35,7 @@ for row in ws.iter_rows(min_row=1, max_row=6):
         if not isinstance(c, MergedCell) and (c.row >= 5 or c.column == 6 or c.column > LAST_COL):
             c.value = None                          # customer name, document, revision and all answers
 ws.auto_filter.ref = None
-ws.print_area = f"C1:R6"
+ws.print_area = "C1:R6"
 wb.properties.creator = wb.properties.lastModifiedBy = "LEONI COMPLY-AI"  # not the person who filled the original
 wb.properties.title = "IT 3535-11 Anexo 4 template"
 

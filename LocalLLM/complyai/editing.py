@@ -17,7 +17,6 @@ from .engine import ALERT_TYPE, action_text
 
 # Fields an admin may edit, per table. Anything else is rejected.
 REQ_FIELDS = ("statement", "quote", "category", "obligation", "parameters_json", "quality_note")
-LINK_FIELDS = ("verdict", "action", "explanation")
 FINDING_FIELDS = ("status", "action", "severity", "title", "detail")
 VERDICTS = ("compliant", "partial", "conflict", "stricter", "not_related")
 FINDING_STATUS = ("open", "dismissed", "resolved")
@@ -29,6 +28,7 @@ class EditError(ValueError):
 
 # --- requirements ----------------------------------------------------------------------------------------
 def edit_requirement(st: store.Store, username: str, req_id: int, fields: dict) -> dict:
+    """Edit allowed fields of a requirement as `username`: audit each change, stamp the row so a re-analysis keeps it, return the changed fields."""
     row = st.one("SELECT * FROM requirements WHERE id=?", (req_id,))
     if not row:
         raise EditError(f"no requirement {req_id}")
@@ -50,6 +50,7 @@ def edit_requirement(st: store.Store, username: str, req_id: int, fields: dict) 
 # --- IT links (matrix verdict / action) ------------------------------------------------------------------
 def edit_link(st: store.Store, username: str, link_id: int, verdict: str | None = None,
               action: str | None = None, explanation: str | None = None) -> dict:
+    """Change the verdict / action / explanation of a requirement-IT link and re-sync its CONFLICT / GAP / IT_STRICTER alert without the LLM."""
     row = st.one("SELECT * FROM req_it_links WHERE id=?", (link_id,))
     if not row:
         raise EditError(f"no IT link {link_id}")
@@ -108,6 +109,7 @@ def _sync_finding(st: store.Store, username: str, link: dict) -> None:
 
 # --- findings (alerts) directly --------------------------------------------------------------------------
 def edit_finding(st: store.Store, username: str, finding_id: int, fields: dict) -> dict:
+    """Edit allowed fields of an alert (status, action, severity, title, detail), with audit trail; returns the changed fields."""
     row = st.one("SELECT * FROM findings WHERE id=?", (finding_id,))
     if not row:
         raise EditError(f"no finding {finding_id}")

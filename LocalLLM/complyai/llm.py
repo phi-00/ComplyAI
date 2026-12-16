@@ -112,6 +112,7 @@ def check() -> dict:
 
 def _payload(system: str, user: str, schema: dict, max_tokens: int, think: bool,
              history: list[dict] | None = None, grounding: str | None = None) -> tuple[str, dict]:
+    """Build the (path, JSON body) of one chat request for the active API (Ollama or OpenAI-compatible), with the grounding rule appended."""
     model = config.THINK_MODEL if think else config.CHAT_MODEL
     turns = [{"role": "user" if t.get("role") == "user" else "assistant", "content": str(t.get("content") or "")}
              for t in history or [] if t.get("content")]
@@ -166,6 +167,7 @@ def chat_json(system: str, user: str, schema: dict, max_tokens: int = config.MAX
 
 def _chat_json(system: str, user: str, schema: dict, max_tokens: int, retries: int, think: bool,
                history: list[dict] | None = None, grounding: str | None = None) -> dict:
+    """POST one request with retries; parse and return the JSON answer, raising TruncatedError on a length stop."""
     path, payload = _payload(system, user, schema, max_tokens, think, history, grounding)
     last_err = None
     for attempt in range(retries + 1):

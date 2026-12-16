@@ -38,6 +38,7 @@ if hasattr(fitz, "no_recommend_layout"):
 # =============================================================================================
 @dataclass
 class Line:
+    """One text line of a PDF page with its box, font size and bold flag."""
     page: int
     x0: float
     y0: float
@@ -68,6 +69,7 @@ def _is_bold(span: dict) -> bool:
 
 
 def _raw_lines(page, pno: int) -> list[Line]:
+    """Read the horizontal text lines of a page, skipping rotated and tiny hidden text."""
     flags = (fitz.TEXTFLAGS_DICT | fitz.TEXT_MEDIABOX_CLIP) & ~fitz.TEXT_PRESERVE_LIGATURES & ~fitz.TEXT_PRESERVE_IMAGES
     out = []
     for b in page.get_text("dict", flags=flags)["blocks"]:
@@ -171,6 +173,7 @@ def _cell_lines(c) -> list[str]:
 
 
 def _tables(page, pno: int, clip=None) -> list[Table]:
+    """Find the ruled tables of a page (best effort, empty on failure) and return them with their cells."""
     out = []
     try:
         found = page.find_tables(clip=clip).tables
@@ -566,6 +569,7 @@ _LIST_START = re.compile(r"^([•●○◦▪■►▸‣∙·*\-–—]\s|o\s|[
 
 
 def parse_pdf(path: str | Path) -> dict:
+    """Parse a PDF into the ParsedDocument dict (README, "Parser"): lines and fonts, header / footer / TOC removal, headings with levels, tables, and chunks with their heading path."""
     path = Path(path)
     doc = fitz.open(path)
     n = len(doc)

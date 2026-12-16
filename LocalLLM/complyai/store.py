@@ -9,6 +9,8 @@ Tables
   req_it_links  requirement <-> IT assessments (verdict, explanation, action)
   findings      conflicts, gaps and requirement changes = the notifications
   translations  every stored text in the other display language (English / Portuguese mode, complyai/i18n.py)
+  users, sessions  admin accounts (password hashes only) and login tokens (hashed), see complyai/auth.py
+  edits         audit trail of every admin edit, see complyai/editing.py
 """
 import json
 import re
@@ -127,6 +129,7 @@ def matrix(rows, col="emb") -> np.ndarray:
 
 
 class Store:
+    """SQLite store (see the module docstring for the tables). `db` is the connection; helpers: q (query), one, insert, commit."""
     def __init__(self, path=config.DB_PATH):
         config.DATA_DIR.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path, check_same_thread=False)

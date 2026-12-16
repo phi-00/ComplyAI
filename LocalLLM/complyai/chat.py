@@ -285,6 +285,7 @@ def _profile(doc) -> dict:
 
 
 def _it_line(store, code: str, project_marks: str, args: tuple, full: bool, view=None) -> str:
+    """One line describing an IT for the chat prompt: title, process / ISO clause, whether its text is loaded and, if `full`, its profile."""
     code, doc, cat = _it_lookup(store, code)
     if view is not None:
         doc, cat = view.row("documents", doc), view.row("it_catalog", cat, key="code")
@@ -316,6 +317,7 @@ def _it_line(store, code: str, project_marks: str, args: tuple, full: bool, view
 
 def _requirement_item(store, row, titles: dict, links: list, findings: list, full: bool, label: str = "",
                       view=None) -> str:
+    """Chat-prompt entry for one requirement: id, document, page, section, wording, and its IT verdicts and alerts."""
     section = view.section(row["doc_id"], row["section"]) if view is not None else row["section"]
     lines = [f"- {label}[req {row['id']} | {titles.get(row['doc_id'], row['doc_id'])} | p.{row['page']} | "
              f"{clean(section)[:80]}] {clean(row['statement'])}"]
@@ -417,6 +419,7 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
         return [rows[i] for i in np.argsort(scores)[::-1][:top]]
 
     def links_and_findings(req_ids):
+        """Fetch the IT links and alerts of the given requirement ids (translated through the view) as {req_id: [...]} dicts."""
         links, finds = {}, {}
         if req_ids:
             m = ", ".join("?" for _ in req_ids)

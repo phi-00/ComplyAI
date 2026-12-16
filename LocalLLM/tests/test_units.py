@@ -472,6 +472,106 @@ CASES += [
      ("Conflito", "Conflict")),
 ]
 
+def _auth():
+    """Password hashing, login, tokens and the admin / guest gate (complyai/auth.py), in-memory."""
+    from complyai import auth
+    from complyai.store import Store
+    st = Store(":memory:")
+    auth.create_user(st, "Admin", "secret-pw-1", role="admin")
+    out = {}
+    out["wrong pw"] = auth.verify_login(st, "admin", "nope")
+    out["right pw (username case-insensitive)"] = auth.verify_login(st, "ADMIN", "secret-pw-1")
+    h1, h2 = auth.hash_password("abc"), auth.hash_password("abc")
+    out["hash hides the password"] = "abc" not in h1
+    out["hash is salted (two differ)"] = h1 != h2
+    out["verify ok / bad"] = (auth.verify_password("abc", h1), auth.verify_password("abcd", h1))
+    out["argon2id scheme"] = h1.startswith("$argon2id$")
+    hs = auth.hash_password("abc", scheme="scrypt")
+    out["scrypt fallback self-describing + verifies"] = (
+        hs.startswith("scrypt$"), auth.verify_password("abc", hs), auth.verify_password("x", hs))
+    sess = auth.login(st, "admin", "secret-pw-1")
+    out["login role"] = sess["role"]
+    out["token stored only hashed"] = st.one("SELECT 1 FROM sessions WHERE token_hash=?", (sess["token"],)) is None
+    out["check token -> user"] = auth.check_token(st, sess["token"])["username"]
+    out["is_admin for admin token"] = auth.is_admin(st, sess["token"])
+    out["garbage token rejected"] = auth.check_token(st, "garbage")
+    auth.create_user(st, "bob", "pw-bob-123", role="guest")
+    gt = auth.login(st, "bob", "pw-bob-123")["token"]
+    out["guest token is not admin"] = auth.is_admin(st, gt)
+    out["expired token rejected"] = auth.check_token(st, auth.issue_token(st, "admin", "admin", ttl_hours=-1))
+    auth.revoke_token(st, sess["token"])
+    out["revoked token rejected"] = auth.check_token(st, sess["token"])
+    return out
+
+
+def _editing():
+    """Admin edits write to the DB, keep findings in sync, stamp + protect rows, audit, and reject bad input."""
+    import tempfile
+    from complyai import config as cfg, editing
+    from complyai.store import Store
+    old_notif, cfg.NOTIFICATIONS_PATH = cfg.NOTIFICATIONS_PATH, Path(tempfile.gettempdir()) / "complyai_test_notif.jsonl"
+    try:
+        st = Store(":memory:")
+        doc = st.insert("documents", kind="CSR", code="CUST", client="Cummins", title="Handbook", status="active")
+        req = st.insert("requirements", doc_id=doc, page=3, section="A", statement="Tape width 20 mm.",
+                        quote="q", status="active")
+        link = st.insert("req_it_links", req_id=req, it_code="WI 3236-11", it_doc_id=doc, source="text",
+                         verdict="not_related", explanation="", action="", evidence="IT text")
+        st.commit()
+        out = {}
+        editing.edit_requirement(st, "admin", req, {"statement": "Tape width 25 mm."})
+        r = st.one("SELECT * FROM requirements WHERE id=?", (req,))
+        out["requirement edited + stamped"] = (r["statement"], r["edited_by"]) == ("Tape width 25 mm.", "admin")
+        out["edited requirement protected from reassess"] = e._protected_req_ids(st, [req]) == {req}
+        try:
+            editing.edit_requirement(st, "admin", req, {"doc_id": 99}); out["unknown field rejected"] = "no error"
+        except editing.EditError:
+            out["unknown field rejected"] = "rejected"
+        editing.edit_link(st, "admin", link, verdict="conflict", action="fix the IT")
+        f = st.one("SELECT * FROM findings WHERE req_id=? AND it_code=?", (req, "WI 3236-11"))
+        out["conflict verdict creates a finding"] = (f["type"], f["severity"], f["status"]) == ("CONFLICT", "high", "open")
+        out["admin verdict protects the link too"] = e._protected_req_ids(st, [req]) == {req}
+        editing.edit_link(st, "admin", link, verdict="compliant")
+        out["compliant verdict dismisses the finding"] = st.one(
+            "SELECT status FROM findings WHERE req_id=? AND it_code=?", (req, "WI 3236-11"))["status"]
+        try:
+            editing.edit_link(st, "admin", link, verdict="banana"); out["bad verdict rejected"] = "no error"
+        except editing.EditError:
+            out["bad verdict rejected"] = "rejected"
+        out["every change audited"] = st.one("SELECT COUNT(*) AS n FROM edits")["n"] > 0
+        return out
+    finally:
+        cfg.NOTIFICATIONS_PATH = old_notif
+
+
+_AU, _ED = _auth(), _editing()
+CASES += [
+    ("auth: wrong password -> no role", _AU["wrong pw"], None),
+    ("auth: right password -> role (username case-insensitive)", _AU["right pw (username case-insensitive)"], "admin"),
+    ("auth: stored hash does not contain the password", _AU["hash hides the password"], True),
+    ("auth: hashing is salted (same password, different hash)", _AU["hash is salted (two differ)"], True),
+    ("auth: verify accepts the right and rejects the wrong password", _AU["verify ok / bad"], (True, False)),
+    ("auth: default scheme is Argon2id", _AU["argon2id scheme"], True),
+    ("auth: scrypt fallback is self-describing and verifies", _AU["scrypt fallback self-describing + verifies"],
+     (True, True, False)),
+    ("auth: login returns the role", _AU["login role"], "admin"),
+    ("auth: the clear token is never stored (only its hash)", _AU["token stored only hashed"], True),
+    ("auth: a valid token resolves to its user", _AU["check token -> user"], "admin"),
+    ("auth: an admin token passes the admin gate", _AU["is_admin for admin token"], True),
+    ("auth: a garbage token is rejected", _AU["garbage token rejected"], None),
+    ("auth: a guest token does not pass the admin gate", _AU["guest token is not admin"], False),
+    ("auth: an expired token is rejected", _AU["expired token rejected"], None),
+    ("auth: a revoked token is rejected", _AU["revoked token rejected"], None),
+    ("edit: a requirement edit is stored and stamped with the editor", _ED["requirement edited + stamped"], True),
+    ("edit: an edited requirement is protected from a later reassess", _ED["edited requirement protected from reassess"], True),
+    ("edit: a field that is not editable is rejected", _ED["unknown field rejected"], "rejected"),
+    ("edit: setting verdict=conflict creates the matching alert", _ED["conflict verdict creates a finding"], True),
+    ("edit: an admin verdict protects the requirement from reassess", _ED["admin verdict protects the link too"], True),
+    ("edit: setting verdict=compliant dismisses the alert", _ED["compliant verdict dismisses the finding"], "dismissed"),
+    ("edit: an invalid verdict is rejected", _ED["bad verdict rejected"], "rejected"),
+    ("edit: every change is written to the audit trail", _ED["every change audited"], True),
+]
+
 failed = 0
 for name, got, want in CASES:
     ok = got == want

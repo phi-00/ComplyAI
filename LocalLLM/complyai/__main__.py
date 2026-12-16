@@ -76,6 +76,7 @@ def _expand(patterns):
 
 
 def main(argv=None):
+    """Parse the command line and run one command (see README "Commands"); returns the process exit code."""
     ap = argparse.ArgumentParser(prog="complyai")
     ap.add_argument("-v", "--verbose", action="store_true")
     sub = ap.add_subparsers(dest="cmd", required=True)

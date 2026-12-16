@@ -200,12 +200,6 @@ def revoke_token(st: store.Store, token: str) -> None:
     st.commit()
 
 
-def prune_expired(st: store.Store) -> int:
-    cur = st.db.execute("DELETE FROM sessions WHERE expires_at < ?", (store.now(),))
-    st.commit()
-    return cur.rowcount
-
-
 def login(st: store.Store, username: str, password: str) -> dict | None:
     """Verify a login and, on success, issue a token. Returns {"token", "username", "role"} or None."""
     role = verify_login(st, username, password)

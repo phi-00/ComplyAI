@@ -132,6 +132,41 @@ mode, is in **`docs/models.md`**; why these and not others in `docs/llm_options_
    correctly. Answers repeat the analysis's own verdicts, so they are only as good as those. Checked through the app
    (server.py + the C# client) the same day.
 
+9. **Login + editable data** (2026-12-04): reading the data is open to everyone (a "guest"); **editing** it — matrix
+   verdicts / actions, the section↔IT mappings, and the extracted requirement text — requires an **admin**. The app's
+   "Acesso de administrador" menu asks for a login, the server (`/auth/login`) returns a short-lived token, and every
+   write endpoint checks it. Passwords are stored only as a one-way **hash** (`complyai/auth.py`: Argon2id via
+   argon2-cffi, stdlib `scrypt` as a no-dependency fallback), never encrypted or in clear. Create the first admin:
+
+   ```
+   python -m complyai user add <name>        # prompts for a password (not echoed); --role guest for a read-only account
+   python -m complyai user list              # python -m complyai edits   shows the edit audit trail
+   ```
+
+   An admin edit is written to the server's database, logged in the `edits` table with the editor's name, and marks the
+   row so a later re-analysis does not overwrite the correction (`COMPLYAI_PRESERVE_HUMAN_EDITS`, on by default).
+
+10. **HTTPS / transport security** (2026-12-05). Password hashing protects the stored passwords if the database file
+    leaks; it does **nothing** for data on the wire. The login POST sends the password in the clear and every edit
+    sends the token in an `Authorization` header, so without TLS a **man-in-the-middle** on the network could read the
+    password, steal and replay the token, or alter requests. On `localhost` the traffic never leaves the machine, so
+    this is a deployment concern, not a demo one — but the fix is the same everywhere: serve **HTTPS**.
+
+    The server serves HTTPS automatically when a certificate and key are present (`complyai/config.py`: `TLS_CERT` /
+    `TLS_KEY`, default `certs/complyai.crt` / `.key`; `COMPLYAI_TLS=0` forces plain HTTP). Make a self-signed
+    development certificate — valid for `localhost` and `127.0.0.1` — with:
+
+    ```
+    python tools/make_dev_cert.py --out certs      # prints the certificate's SHA-256 fingerprint
+    ```
+
+    The C# app talks to `https://localhost:9000` and trusts a certificate when it is either signed by a CA the machine
+    already trusts (the production path) **or** its SHA-256 fingerprint matches the pinned development certificate
+    (`ComplyAI/Rede.cs`, `CERT_FINGERPRINT` — update it if the certificate is regenerated). Any other untrusted
+    certificate is rejected, so this is a safe pin, not "accept everything". The private key is a per-machine secret and
+    is git-ignored (`certs/`). For the real LEONI deployment, replace the self-signed certificate with one signed by a
+    CA the client machines trust (and front the development server with a production WSGI server).
+
 ### Files not in the repository
 
 The documents LEONI provided for this project and everything the engine generates are kept out of version
@@ -439,7 +474,6 @@ python tools/build_demo.py
 | `tests/eval_judge.py [--no-verify] [--model M] [--think-model M] [--judge-think] --tag T` | judge precision / recall / confusion matrix on the labelled synthetic set (items in parallel, ~4 min with qwen3:8b); results appended to `data/judge_eval/results.jsonl`. Model comparison: `docs/llm_options_evaluation.md` |
 | `tests/audit_grounding.py <db> \| --judge-runs` | context lock: share of quotes, numbers and IT evidence written by the model that really are in the source text (no LLM) |
 | `tests/eval_rerank.py [--db D] [--min X]` | reranker only (no chat LLM, ~1 min): judge-set ITs and the scenario's planted conflicts kept, and on the Cummins handbook which ITs reach the judge with the reranker off / on, scored on 253 hand labels (`tests/fixtures/rerank_labels_cummins.json`; 183 with the first 7 ITs, 70 with the 34 ITs) |
-| `tests/verify_experiment.py` | re-runs only the verification step with another model and compares against hand labels |
 | `tests/bench.py` | throughput at different concurrency levels |
 
 `data/snapshots/` keeps the Cummins databases of earlier pipeline versions for before/after comparisons.

@@ -92,7 +92,8 @@ mode, is in **`docs/models.md`**; why these and not others in `docs/llm_options_
 
    The reply is plain text (Markdown the model still writes is removed, `chat.plain_text`). Its `"sources"` (the app's
    "▸ Fontes / Sources" drop-down under each answer) are built in code, not by the model (`chat.sources`): only the
-   requirements, alerts and ITs the answer cites that exist in the project (up to 8; an answer that cites nothing has
+   requirements, alerts and ITs the answer cites that exist in the project, then the project's customer documents and
+   pages it names ("p. 50", by title / code / file name, also without a req id) (up to 8; an answer that cites nothing has
    none: the passages the model was given are background, not sources), each `{"label", "path", "cited"}` with the
    file's full path on the server. A follow-up that names no IT but points back ("explain that IT", "e essa?") gets
    the ITs of the previous answer in full (`chat.points_back`).

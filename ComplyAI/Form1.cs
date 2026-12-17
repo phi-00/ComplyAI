@@ -21,6 +21,20 @@ namespace ComplyAI
         private const int HtCaption = 0x2;
         private readonly string projetoNome;
         private int? activeDocumentId;
+
+        // Escolha do documento do projeto (à direita de "Titulo:"): a matriz, os requisitos, as ITs e os conflitos
+        // mostrados são os do documento escolhido. A escolha mantém-se ao atualizar / mudar de língua.
+        private ComboBox documentoCombo;
+        private bool preenchendoDocumentos;
+
+        private class DocumentoItem
+        {
+            public int Id;
+            public string Titulo;
+            public string Caminho;
+            public string Ficheiro;
+            public override string ToString() { return Titulo; }
+        }
         private readonly Dictionary<int, string> alteracoesRequisitos =
             new Dictionary<int, string>();
         private readonly List<Dictionary<string, string>> chatHistory =
@@ -121,6 +135,7 @@ namespace ComplyAI
             CriarMenuVerificarIts();
             CriarOrdenacaoConflitos();
             CriarMenuTexto();
+            CriarSeletorDocumento();
             CapturarFontes(this);
             AplicarEscalaFonte();
             Idioma.Aplicar(this);
@@ -307,9 +322,120 @@ namespace ComplyAI
             int topoEtiquetas = TitleBar.Top + menuStrip1.Bottom + 2;
             label1.Top = topoEtiquetas;
             label2.Top = topoEtiquetas;
+            PosicionarSeletorDocumento();
 
-            TitleBar.Height = menuStrip1.Bottom + Math.Max(label1.Height, label2.Height) + 2;
+            int alturaEtiquetas = Math.Max(label1.Height, label2.Height);
+            if (documentoCombo.Visible)
+                alturaEtiquetas = Math.Max(alturaEtiquetas, documentoCombo.Height);
+            TitleBar.Height = menuStrip1.Bottom + alturaEtiquetas + 2;
             Matriz.Top = TitleBar.Bottom + 6;
+        }
+
+        private void CriarSeletorDocumento()
+        {
+            documentoCombo = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Segoe UI Semibold", 11F, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Visible = false,
+                TabStop = false,
+            };
+            documentoCombo.SelectedIndexChanged += documentoCombo_SelectedIndexChanged;
+            Controls.Add(documentoCombo);
+            documentoCombo.BringToFront();
+            label2.SizeChanged += (s, e) => PosicionarSeletorDocumento();
+            Resize += (s, e) => PosicionarSeletorDocumento();
+        }
+
+        private void PosicionarSeletorDocumento()
+        {
+            if (documentoCombo == null)
+                return;
+            documentoCombo.Left = label2.Right + 6;
+            documentoCombo.Top = label2.Top + Math.Max(0, (label2.Height - documentoCombo.Height) / 2);
+            int disponivel = ClientSize.Width - documentoCombo.Left - 20;
+            documentoCombo.Width = Math.Max(200, Math.Min(700, disponivel));
+            documentoCombo.DropDownWidth = Math.Max(documentoCombo.Width, 500);
+        }
+
+        private int? documentoMostrado; // o documento cujos dados estão nas tabelas (para voltar atrás ao cancelar)
+
+        private async void documentoCombo_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (preenchendoDocumentos)
+                return;
+            var item = documentoCombo.SelectedItem as DocumentoItem;
+            if (item == null || item.Id == documentoMostrado)
+                return;
+
+            // as alterações por enviar são do documento mostrado: enviadas depois iriam para o outro documento
+            if (alteracoesRequisitos.Count > 0)
+            {
+                var r = MessageBox.Show(
+                    Idioma.T("Há alterações por enviar neste documento. Mudar de documento descarta-as.\n\nMudar mesmo assim?"),
+                    Idioma.T("Mudar de documento"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                if (r != DialogResult.Yes)
+                {
+                    SelecionarDocumentoNoCombo(documentoMostrado);
+                    return;
+                }
+                alteracoesRequisitos.Clear();
+            }
+
+            int carga = ++cargaAtual;
+            try
+            {
+                await MostrarDocumento(item, carga);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    Idioma.T("Não foi possível obter os documentos do projeto:\n\n") + ex.Message,
+                    Idioma.T("Erro de comunicação"),
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        private void SelecionarDocumentoNoCombo(int? id)
+        {
+            preenchendoDocumentos = true;
+            try
+            {
+                foreach (object o in documentoCombo.Items)
+                    if (((DocumentoItem)o).Id == id)
+                    {
+                        documentoCombo.SelectedItem = o;
+                        break;
+                    }
+            }
+            finally
+            {
+                preenchendoDocumentos = false;
+            }
+        }
+
+        private async Task MostrarDocumento(DocumentoItem item, int carga)
+        {
+            activeDocumentId = item.Id;
+            documentoMostrado = item.Id;
+            caminhoDocumento = item.Caminho;
+            if (!string.IsNullOrEmpty(item.Ficheiro) && !string.IsNullOrEmpty(caminhoDocumento))
+                caminhosFicheiros[item.Ficheiro] = caminhoDocumento;
+            dicaFicheiro.SetToolTip(label2, TextoCaminho(caminhoDocumento));
+            dicaFicheiro.SetToolTip(documentoCombo, TextoCaminho(caminhoDocumento));
+            await CarregarMatrizJson(item.Id, carga);
+        }
+
+        private void EsconderSeletorDocumento()
+        {
+            preenchendoDocumentos = true;
+            documentoCombo.Items.Clear();
+            preenchendoDocumentos = false;
+            documentoCombo.Visible = false;
+            documentoMostrado = null;
+            AtualizarLayoutEscalaFonte();
         }
 
         private void MarcarIdioma()
@@ -499,6 +625,7 @@ namespace ComplyAI
                     {
                         label1.Text = Idioma.T("Cliente: ") + projetoNome;
                         label2.Text = Idioma.T("Titulo: Sem documentos processados");
+                        EsconderSeletorDocumento();
                         return;
                     }
 
@@ -515,46 +642,55 @@ namespace ComplyAI
                             label1.Text = Idioma.T("Cliente: ") + projetoNome;
                             label2.Text = Idioma.T("Titulo: Sem documentos processados");
                             activeDocumentId = null;
+                            EsconderSeletorDocumento();
                             return;
                         }
 
-                        JsonElement active;
-                        if (root.TryGetProperty("active_document_id", out JsonElement activeIdElement) &&
+                        var itens = new List<DocumentoItem>();
+                        foreach (JsonElement documentRow in documentsElement.EnumerateArray())
+                        {
+                            string ficheiro = LerPropriedade(documentRow, "source_file");
+                            string titulo = LerPropriedade(documentRow, "title");
+                            itens.Add(new DocumentoItem
+                            {
+                                Id = documentRow.GetProperty("id").GetInt32(),
+                                Titulo = string.IsNullOrWhiteSpace(titulo) ? ficheiro : titulo,
+                                Caminho = LerPropriedade(documentRow, "path"),
+                                Ficheiro = ficheiro,
+                            });
+                        }
+
+                        // o documento escolhido antes (Atualizar, mudar de língua) continua escolhido; senão o
+                        // que o servidor indica (o mais recente)
+                        DocumentoItem escolhido = itens.FirstOrDefault(i => i.Id == documentoMostrado);
+                        if (escolhido == null &&
+                            root.TryGetProperty("active_document_id", out JsonElement activeIdElement) &&
                             activeIdElement.ValueKind == JsonValueKind.Number)
                         {
-                            activeDocumentId = activeIdElement.GetInt32();
-                            active = default(JsonElement);
-                            foreach (JsonElement documentRow in documentsElement.EnumerateArray())
-                            {
-                                if (documentRow.GetProperty("id").GetInt32() == activeDocumentId.Value)
-                                {
-                                    active = documentRow;
-                                    break;
-                                }
-                            }
-                            if (active.ValueKind == JsonValueKind.Undefined)
-                            {
-                                active = documentsElement[0];
-                            }
+                            int idServidor = activeIdElement.GetInt32();
+                            escolhido = itens.FirstOrDefault(i => i.Id == idServidor);
                         }
-                        else
-                        {
-                            active = documentsElement[0];
-                            activeDocumentId = active.GetProperty("id").GetInt32();
-                        }
+                        if (escolhido == null)
+                            escolhido = itens[0];
 
-                        string titulo = active.TryGetProperty("title", out JsonElement titleElement)
-                            ? titleElement.GetString()
-                            : active.GetProperty("source_file").GetString();
                         label1.Text = Idioma.T("Cliente: ") + projetoNome;
-                        label2.Text = Idioma.T("Titulo: ") + (titulo ?? "");
-                        caminhoDocumento = LerPropriedade(active, "path");
-                        string ficheiro = LerPropriedade(active, "source_file");
-                        if (!string.IsNullOrEmpty(ficheiro) && !string.IsNullOrEmpty(caminhoDocumento))
-                            caminhosFicheiros[ficheiro] = caminhoDocumento;
-                        dicaFicheiro.SetToolTip(label2, TextoCaminho(caminhoDocumento));
+                        label2.Text = Idioma.T("Titulo:");
+                        preenchendoDocumentos = true;
+                        try
+                        {
+                            documentoCombo.Items.Clear();
+                            foreach (DocumentoItem item in itens)
+                                documentoCombo.Items.Add(item);
+                            documentoCombo.SelectedItem = escolhido;
+                        }
+                        finally
+                        {
+                            preenchendoDocumentos = false;
+                        }
+                        documentoCombo.Visible = true;
+                        AtualizarLayoutEscalaFonte();
 
-                        await CarregarMatrizJson(activeDocumentId.Value, carga);
+                        await MostrarDocumento(escolhido, carga);
                     }
                 }
             }
@@ -562,6 +698,7 @@ namespace ComplyAI
             {
                 label1.Text = Idioma.T("Cliente: ") + projetoNome;
                 label2.Text = Idioma.T("Titulo: Erro ao obter documentos");
+                EsconderSeletorDocumento();
                 MessageBox.Show(
                     Idioma.T("Não foi possível obter os documentos do projeto:\n\n") + ex.Message,
                     Idioma.T("Erro de comunicação"),
@@ -1531,7 +1668,7 @@ namespace ComplyAI
         }
 
         // Linha "▸ Fontes (n)" debaixo da resposta; um clique abre / fecha a lista (requisitos, alertas, ITs e páginas
-        // que a resposta cita, depois os excertos que o modelo recebeu; o servidor monta-a, não o modelo). Com o rato
+        // e documentos que a resposta cita; o servidor monta-a, não o modelo). Com o rato
         // sobre uma fonte aparece o caminho do ficheiro no servidor.
         private void AdicionarFontes(JsonElement root)
         {

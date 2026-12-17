@@ -665,7 +665,7 @@
             this.Conflitos.Padding = new System.Windows.Forms.Padding(3);
             this.Conflitos.Size = new System.Drawing.Size(1354, 488);
             this.Conflitos.TabIndex = 4;
-            this.Conflitos.Text = "Conflitos";
+            this.Conflitos.Text = "Alertas";
             this.Conflitos.UseVisualStyleBackColor = true;
             // 
             // conflitosGrid

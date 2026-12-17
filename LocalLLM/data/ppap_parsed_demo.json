@@ -1,0 +1,793 @@
+{
+ "source_file": "JDS-G223X3 - Production Part Approval (PPAP) Requirements_Nov2021.pdf",
+ "pages": 19,
+ "parser": "complyai-pdf/1.0",
+ "first_pages_text": " \n \nJDS-G223X3\n \nCurrent edition:  \n2021-11-11 \nSupersedes:  \n2020-08-28 \nFirst issued:  \n2020-08-28 \nDesign Control: DT \nPage 1 of 19\nJohn Deere Standards are intended for use by Deere & Company, its divisions and subsidiaries. Suppliers who rely on them in \nfurnishing products to or for the benefit of the Company must determine that they are in possession of the latest version. Distribution \nof the standards to parties other than John Deere Suppliers, whether with or without charge, are for information only and \nDeere & Company disclaims all responsibility for results attributable to the application of or compliance with such standards. The \nCompany makes no representation, express or implied, that conformity ensures compliance with applicable law or other rules or \nregulations. Further, those who are in receipt of and elect to use the standards, agree to assume the responsibility for compliance with \npatents, as well as potential patent infringement. \nDeere & Company Engineering Standards Department, One John Deere Place, Moline, Illinois 61265-8098, U.S.A. Unpublished — \nAll rights reserved under the copyright laws. \nAPPROVED FOR SUPPLIER \nDISTRIBUTION ONLY \nTHROUGH JDSN \n \n \n \n \nPublic \nSupplier Quality Manual — Production Part Approval \nProcess (PPAP) Requirements \nTable of Contents \n1 \nScope ................................................................................................................................................... 3 \n2 \nTerms and Definitions .......................................................................................................................... 3 \n3 \nAbbreviations and Acronyms ................................................................................................................ 4 \n4 \nPPAP Submission Requirements ......................................................................................................... 4 \n5 \nDocument Requirements ...................................................................................................................... 7 \n6 \nAdditional Submission Requirements................................................................................................. 13 \n7 \nProprietary Part PPAP Submission Requirements ............................................................................ 13 \n8 \nConsolidators and Kitting Assembly Supplier PPAP Requirements .................................................. 14 \n9 \nPPAP Submission Exceptions ............................................................................................................ 14 \n10 \nPPAP Submission Responses ........................................................................................................... 14 \n11 \nMaSA Experimental Part Requirements ............................................................................................ 16 \n12 \nReferences ......................................................................................................................................... 18 \n \nSummary of Changes from Previous Edition \n(For Information Only — Not Part of the Standard) ............................................................................ 19 \n \nList of Tables \nTable 1 \nAbbreviations and Acronyms ...................................................................................................... 4 \nTable 2 \nProduction Part Approval Requirements by Quality Plan Level ................................................. 6 \nTable 3 \nQuality Inspection Levels .......................................................................................................... 17 \n \n\nJDS-G223X3 \n \n \n2 \nAPPROVED FOR SUPPLIER \nDISTRIBUTION ONLY \nTHROUGH JDSN \n \n \n \n \nPublic \nList of Figures \nFigure 1 \nExample — Ballooned Model .................................................................................................... 10 \nFigure 2 \nExample — ISIR Form .............................................................................................................. 10 \n",
+ "outline": [
+  {
+   "level": 1,
+   "heading": "1 Scope",
+   "page": 3
+  },
+  {
+   "level": 1,
+   "heading": "2 Terms and Definitions",
+   "page": 3
+  },
+  {
+   "level": 1,
+   "heading": "3 Abbreviations and Acronyms",
+   "page": 4
+  },
+  {
+   "level": 1,
+   "heading": "4 PPAP Submission Requirements",
+   "page": 4
+  },
+  {
+   "level": 2,
+   "heading": "4.1 General",
+   "page": 4
+  },
+  {
+   "level": 2,
+   "heading": "4.2 Record Retention",
+   "page": 5
+  },
+  {
+   "level": 2,
+   "heading": "4.3 Records Submission",
+   "page": 5
+  },
+  {
+   "level": 1,
+   "heading": "5 Document Requirements",
+   "page": 7
+  },
+  {
+   "level": 2,
+   "heading": "5.1 General",
+   "page": 7
+  },
+  {
+   "level": 2,
+   "heading": "5.2 Design Record",
+   "page": 7
+  },
+  {
+   "level": 2,
+   "heading": "5.3 Ballooning",
+   "page": 7
+  },
+  {
+   "level": 2,
+   "heading": "5.4 Engineering Change Documents",
+   "page": 7
+  },
+  {
+   "level": 2,
+   "heading": "5.5 John Deere Engineering Approval",
+   "page": 7
+  },
+  {
+   "level": 2,
+   "heading": "5.6 Design/System FMEA",
+   "page": 8
+  },
+  {
+   "level": 2,
+   "heading": "5.7 Process Flow Diagrams/Maps",
+   "page": 8
+  },
+  {
+   "level": 2,
+   "heading": "5.8 Process FMEA",
+   "page": 8
+  },
+  {
+   "level": 2,
+   "heading": "5.9 Control Plans",
+   "page": 8
+  },
+  {
+   "level": 2,
+   "heading": "5.10 Measurement System Analysis Studies — Gage R&R",
+   "page": 9
+  },
+  {
+   "level": 2,
+   "heading": "5.11 Dimensional Results — Initial Sample Inspection Report (ISIR)",
+   "page": 9
+  },
+  {
+   "level": 2,
+   "heading": "5.12 Material/Metallurgical/Functional Test Results",
+   "page": 11
+  },
+  {
+   "level": 3,
+   "heading": "5.12.1 Material/Metallurgical",
+   "page": 11
+  },
+  {
+   "level": 3,
+   "heading": "5.12.2 Functional Test Results",
+   "page": 11
+  },
+  {
+   "level": 2,
+   "heading": "5.13 Initial Process Capability Studies",
+   "page": 11
+  },
+  {
+   "level": 2,
+   "heading": "5.14 Qualified Laboratory Documentation",
+   "page": 12
+  },
+  {
+   "level": 2,
+   "heading": "5.15 Appearance Approval Report for John Deere Class A Parts",
+   "page": 12
+  },
+  {
+   "level": 2,
+   "heading": "5.16 Sample Production Parts",
+   "page": 12
+  },
+  {
+   "level": 2,
+   "heading": "5.17 Master Sample",
+   "page": 12
+  },
+  {
+   "level": 2,
+   "heading": "5.18 Supplier Functional Verification and Testing",
+   "page": 12
+  },
+  {
+   "level": 2,
+   "heading": "5.19 John Deere Specific Records of Compliance",
+   "page": 13
+  },
+  {
+   "level": 2,
+   "heading": "5.20 Part Submission Warrant",
+   "page": 13
+  },
+  {
+   "level": 1,
+   "heading": "6 Additional Submission Requirements",
+   "page": 13
+  },
+  {
+   "level": 1,
+   "heading": "7 Proprietary Part PPAP Submission Requirements",
+   "page": 13
+  },
+  {
+   "level": 1,
+   "heading": "8 Consolidators and Kitting Assembly Supplier PPAP Requirements",
+   "page": 14
+  },
+  {
+   "level": 1,
+   "heading": "9 PPAP Submission Exceptions",
+   "page": 14
+  },
+  {
+   "level": 1,
+   "heading": "10 PPAP Submission Responses",
+   "page": 14
+  },
+  {
+   "level": 2,
+   "heading": "10.1 Full Approval",
+   "page": 14
+  },
+  {
+   "level": 2,
+   "heading": "10.2 Conditional Approval",
+   "page": 14
+  },
+  {
+   "level": 2,
+   "heading": "10.3 Deviated Approval",
+   "page": 15
+  },
+  {
+   "level": 2,
+   "heading": "10.4 Rejected Parts",
+   "page": 15
+  },
+  {
+   "level": 2,
+   "heading": "10.5 Non-Submission of PPAP",
+   "page": 16
+  },
+  {
+   "level": 1,
+   "heading": "11 MaSA Experimental Part Requirements",
+   "page": 16
+  },
+  {
+   "level": 1,
+   "heading": "12 References",
+   "page": 18
+  },
+  {
+   "level": 2,
+   "heading": "12.1 Access to John Deere Standards",
+   "page": 18
+  },
+  {
+   "level": 2,
+   "heading": "12.2 Access to Standards from External Organizations",
+   "page": 18
+  },
+  {
+   "level": 2,
+   "heading": "12.3 References Cited in This Standard",
+   "page": 18
+  },
+  {
+   "level": 3,
+   "heading": "12.3.1 John Deere Standards",
+   "page": 18
+  },
+  {
+   "level": 3,
+   "heading": "12.3.2 AIAG Standards (Automotive Industry Action Group)",
+   "page": 18
+  }
+ ],
+ "chunks": [
+  {
+   "page": 3,
+   "page_end": 3,
+   "section": "1 Scope",
+   "path": [
+    "1 Scope"
+   ],
+   "kind": "text",
+   "text": "1.1 JDS-G223X3 is intended to be used in conjunction with JDS-G223 and establishes the requirements for the John Deere part approval process.\nNote 1 John Deere follows the AIAG PPAP model for physical builds. See JDS-G223 for additional information.\n1.2 JDS-G223X3 also includes the requirements for the John Deere experimental parts acquisition process, Materials and Service Acquisition (MaSA).\n1.3 This standard can contain mandatory provisions, which are identified by the words “shall” or “required”. Compliance with the mandatory provisions is required to claim conformance with this standard. This standard can also contain guideline provisions, which are generally identified by the words “should” or “recommended”. Compliance with the guideline provisions is not required, because they might not be appropriate for all machines or all applications."
+  },
+  {
+   "page": 3,
+   "page_end": 3,
+   "section": "2 Terms and Definitions",
+   "path": [
+    "2 Terms and Definitions"
+   ],
+   "kind": "text",
+   "text": "For the purposes of JDS-G223X3, the terms and definitions of JDS-G223 and the following apply.\n2.1 class A surface or area\nCritical or highly visible when viewed from the ground or operator station where appearance is critical. Examples includes hood and visible sheet steel.\n2.2 Enterprise Product Delivery Process (EPDP)\nSequence of processes required to successfully design, test, and produce a product or service which meets or exceeds the expectations of John Deere and our customers.\n2.3 Model Based Definition (MBD)\nVisually perceptible figure used to transmit information independent of language. It may be produced by drawing, printing, or other means.\n2.4 physical build\nPhysical model which is used to evaluate the complete product, processes, and tooling during the EPDP. Durability builds and limited production builds are examples of a physical build."
+  },
+  {
+   "page": 4,
+   "page_end": 4,
+   "section": "3 Abbreviations and Acronyms",
+   "path": [
+    "3 Abbreviations and Acronyms"
+   ],
+   "kind": "table",
+   "text": "For the purposes of JDS-G223X3, the abbreviations and acronyms in JDS-G223 and in Table 1 apply.\nTable 1 Abbreviations and Acronyms\nAbbreviation or Acronym: BOM; Definition: Bill of Materials\nAbbreviation or Acronym: COPSQ; Definition: Cost of Poor Supplier Quality\nAbbreviation or Acronym: LB; Definition: Level B\nAbbreviation or Acronym: LF; Definition: Level F\nAbbreviation or Acronym: QPL; Definition: Quality Plan Level\nAbbreviation or Acronym: SFMEA; Definition: System Failure Mode and Effects Analysis"
+  },
+  {
+   "page": 4,
+   "page_end": 4,
+   "section": "4.1 General",
+   "path": [
+    "4 PPAP Submission Requirements",
+    "4.1 General"
+   ],
+   "kind": "text",
+   "text": "4.1.1 Specific requirements and clarifications shall be provided by the John Deere quality engineer.\n4.1.2 Sample forms are available on JDSN. Any forms provided by a supplier shall contain the same content of JDSN samples.\n4.1.3 When supplier forms do not contain the same content as the John Deere forms, the JDSN forms shall be used.\n4.1.4 The supplier shall obtain approval from John Deere for the following:\n• New parts not previously supplied to John Deere.\n• Current parts not previously supplied to John Deere at the current QPL.\n• Correction of a discrepancy on a rejected PPAP.\n• Full approval on a previously deviated or conditionally approved PPAP.\n• A modified product or revision level change.\n• Any situation described in the SCR clauses of JDS-G223.\n4.1.5 The PPAP revision shall match the quality part plan revision.\nNote 2 For questions or clarification of the quality plan, contact the John Deere quality engineer assigned."
+  },
+  {
+   "page": 5,
+   "page_end": 5,
+   "section": "4.2 Record Retention",
+   "path": [
+    "4 PPAP Submission Requirements",
+    "4.2 Record Retention"
+   ],
+   "kind": "text",
+   "text": "4.2.1 PPAP records defined in JDS-G223X3 shall be maintained for the duration of production and service requirements or a minimum of 3 years, whichever is longest, regardless of the submission level defined in JDS-G223.\n4.2.2 Once the part is in series production, suppliers shall be able to submit the retained document within 24 hours when requested by John Deere."
+  },
+  {
+   "page": 5,
+   "page_end": 5,
+   "section": "4.3 Records Submission",
+   "path": [
+    "4 PPAP Submission Requirements",
+    "4.3 Records Submission"
+   ],
+   "kind": "text",
+   "text": "4.3.1 Unless otherwise specifically specified, all PPAP submissions to John Deere shall be submitted at the purchased component level.\n4.3.2 All child part level documents shall be retained at supplier as per clause 4.2. A John Deere quality engineer may request child level submission in the DPAR or Quality Plan.\n4.3.3 Documents required for PPAP submission are listed in Table 2, or in individual part quality plans on JDSN, and are based on the QPL assigned.\n4.3.4 Written consent by a John Deere quality engineer may be included in the quality part plan detailing which elements are required, or that may be omitted in case of changes in child parts only.\n4.3.5 Any specific requirements discussed during the DPAR and documented by the John Deere quality engineer, or written consent from the John Deere quality engineer attached with PPAP submission, shall supersede the standard PPAP requirements.\n4.3.6 When a DPAR is held and documents are requested in addition to those already populated in the part quality plan, the requested documents shall be uploaded to the Complete PPAP task in JDSN.\n4.3.7 Special Characteristics in any child part may drive discussions during a DPAR for additional submissions beyond purchase part level.\n4.3.8 The supplier shall be responsible to actively monitor JDSN and alternate systems as instructed by the John Deere quality engineer for PPAP submission requirements. No parts shall be shipped at a revision level listed as requiring a PPAP until the PPAP has been submitted and approved.\n4.3.9 All PPAP shall be submitted by the supplier through JDSN Collaboration or alternate systems as instructed by the John Deere quality engineer."
+  },
+  {
+   "page": 5,
+   "page_end": 6,
+   "section": "4.3 Records Submission",
+   "path": [
+    "4 PPAP Submission Requirements",
+    "4.3 Records Submission"
+   ],
+   "kind": "table",
+   "text": "4.3.10 Service parts are generally included in top level submissions. In the case that a part is resourced as service only, a QPL shall be assigned and a PPAP submission shall be required per the requirements found in Table 2.\n4.3.11 Service only quality plans shall be generated if the QPL assigned is greater than 0.\nTable 2 Production Part Approval Requirements by Quality Plan Level\nJohn Deere Quality Plan Level: 0; John Deere Quality Plan Level: 1; John Deere Quality Plan Level: 2; John Deere Quality Plan Level: 3; John Deere Quality Plan Level: 4; John Deere Quality Plan Level: Comments\nRequirement: 1; Requirement: Design Record\nRequirement: For proprietary components/details; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: Minimum interface and performance requirements\nRequirement: For all other components/details; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: As requested\nRequirement: 2; Requirement: Engineering change documents, if any; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: Prior to design record update\nRequirement: 3; Requirement: John Deere Engineering approval; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: As requested"
+  },
+  {
+   "page": 6,
+   "page_end": 6,
+   "section": "4.3 Records Submission",
+   "path": [
+    "4 PPAP Submission Requirements",
+    "4.3 Records Submission"
+   ],
+   "kind": "table",
+   "text": "Requirement: 4; Requirement: Design FMEA; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: S; John Deere Quality Plan Level: Supplier owned design\nRequirement: 5; Requirement: Process Flow Diagram /Process Map; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S\nRequirement: 6; Requirement: Process FMEA; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: *Family level allowed\nRequirement: 7; Requirement: Control Plan; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: *Family level allowed\nRequirement: 8; Requirement: Measurement System Analysis Studies - Gage R&R studies for Special Characteristics; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S\nRequirement: 9; Requirement: ISIR Dimensional Results; John Deere Quality Plan Level: R; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: Including John Deere drawing bubble print"
+  },
+  {
+   "page": 6,
+   "page_end": 6,
+   "section": "4.3 Records Submission",
+   "path": [
+    "4 PPAP Submission Requirements",
+    "4.3 Records Submission"
+   ],
+   "kind": "table",
+   "text": "Requirement: 10; Requirement: Material/Metallurgical/Functional Test Results (as appropriate); John Deere Quality Plan Level: R; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S\nRequirement: 11; Requirement: Initial Process Studies – Capability; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: Minimum all Special\nRequirement: 11; Requirement: Studies; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: Characteristics\nRequirement: 12; Requirement: Qualified Laboratory Documentation; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: As requested\nRequirement: 13; Requirement: Appearance Approval Report (if applicable for John Deere Class A parts); John Deere Quality Plan Level: R; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S\nRequirement: 14; Requirement: Sample Product; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: As requested"
+  },
+  {
+   "page": 6,
+   "page_end": 6,
+   "section": "4.3 Records Submission",
+   "path": [
+    "4 PPAP Submission Requirements",
+    "4.3 Records Submission"
+   ],
+   "kind": "table",
+   "text": "Requirement: 15; Requirement: Master Sample; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: As requested\nRequirement: 16; Requirement: Checking Aids; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: As requested\nRequirement: 17; Requirement: Records of compliance with John Deere specific requirements; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: R; John Deere Quality Plan Level: As requested\nRequirement: 18; Requirement: Verification Warrant; John Deere Quality Plan Level: R; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: S; John Deere Quality Plan Level: John Deere form only\nRequirement: S = Supplier shall submit to John Deere and shall retain a copy of records or documentation items at appropriate locations. R = Supplier shall retain at appropriate locations and shall make available to John Deere upon request. * = As agreed by John Deere."
+  },
+  {
+   "page": 7,
+   "page_end": 7,
+   "section": "5.1 General",
+   "path": [
+    "5 Document Requirements",
+    "5.1 General"
+   ],
+   "kind": "text",
+   "text": "5.1.1 The supplier shall meet all PPAP requirements listed in Table 2.\n5.1.2 The QPL determines which PPAP element shall be submitted versus retained.\n5.1.3 The John Deere quality engineer may modify the submission requirements on a specific part number as documented in the DPAR or Quality Plan."
+  },
+  {
+   "page": 7,
+   "page_end": 7,
+   "section": "5.2 Design Record",
+   "path": [
+    "5 Document Requirements",
+    "5.2 Design Record"
+   ],
+   "kind": "text",
+   "text": "5.2.1 Regardless of design control, the supplier shall have and shall maintain the design record for the purchase level part and all of the sub-components.\n5.2.2 The record shall contain, a balloon model, a drawing, or a combination of both to supplement any electronic designs with clean part feature call outs.\n5.2.3 Any documents referenced in the design record shall be part of the design record.\n5.2.4 Design records include, but are not limited to the following:\n• Prints.\n• Assembly drawings.\n• Features.\n• Performance specifications."
+  },
+  {
+   "page": 7,
+   "page_end": 7,
+   "section": "5.3 Ballooning",
+   "path": [
+    "5 Document Requirements",
+    "5.3 Ballooning"
+   ],
+   "kind": "text",
+   "text": "5.3.1 Balloon model or balloon drawing shall be required for all submissions, and shall be required to be on the John Deere approved model or drawing.\n5.3.2 Balloon model or balloon drawings shall be complete and include all toleranced characteristics and notes.\n5.3.3 Basic or reference dimensions shall be ballooned if determined in the DPAR or Quality Plan."
+  },
+  {
+   "page": 7,
+   "page_end": 7,
+   "section": "5.4 Engineering Change Documents",
+   "path": [
+    "5 Document Requirements",
+    "5.4 Engineering Change Documents"
+   ],
+   "kind": "text",
+   "text": "The supplier shall maintain all authorized engineering change documents for any changes not recorded in the design record, but are included in the part or tooling."
+  },
+  {
+   "page": 7,
+   "page_end": 7,
+   "section": "5.5 John Deere Engineering Approval",
+   "path": [
+    "5 Document Requirements",
+    "5.5 John Deere Engineering Approval"
+   ],
+   "kind": "text",
+   "text": "When requested by John Deere, the supplier shall maintain evidence of John Deere Engineering approval."
+  },
+  {
+   "page": 8,
+   "page_end": 8,
+   "section": "5.6 Design/System FMEA",
+   "path": [
+    "5 Document Requirements",
+    "5.6 Design/System FMEA"
+   ],
+   "kind": "text",
+   "text": "5.6.1 DFMEA/SFMEA shall be created and maintained by the supplier when the supplier owns the design or system.\n5.6.2 Upon approval from a John Deere quality engineer, one FMEA may be used for a family or a group of similar parts.\nNote 3 Refer to JDS-G223 for additional information.\nNote 4 For additional information, see AIAG Failure Mode and Effects Manual and AIAG/VDA Failure Modes and Effects Analysis — FMEA Handbook."
+  },
+  {
+   "page": 8,
+   "page_end": 8,
+   "section": "5.7 Process Flow Diagrams/Maps",
+   "path": [
+    "5 Document Requirements",
+    "5.7 Process Flow Diagrams/Maps"
+   ],
+   "kind": "text",
+   "text": "5.7.1 The supplier shall develop and maintain a process flow diagram/map that clearly shows process and sequence of production.\n5.7.2 Upon approval from the John Deere quality engineer representative, one process flow diagram/map may be used for a family or a group of similar parts."
+  },
+  {
+   "page": 8,
+   "page_end": 8,
+   "section": "5.8 Process FMEA",
+   "path": [
+    "5 Document Requirements",
+    "5.8 Process FMEA"
+   ],
+   "kind": "text",
+   "text": "5.8.1 PFMEA is required to be available for review at any time prior to the DPAR and to be submitted as per the active PFMEA task in the system for review. Exceptions can be made to review PFMEA on-site or virtually, when required, as discussed and agreed during the DPAR.\n5.8.2 Upon approval from a John Deere quality engineer, one FMEA may be used for a family or a group of similar parts.\nNote 5 Refer to JDS-G223 for additional information.\nNote 6 For additional information, see AIAG Failure Mode and Effects Analysis Manual and AIAG & VDA Failure Modes and Effects Analysis — FMEA Handbook."
+  },
+  {
+   "page": 8,
+   "page_end": 9,
+   "section": "5.9 Control Plans",
+   "path": [
+    "5 Document Requirements",
+    "5.9 Control Plans"
+   ],
+   "kind": "text",
+   "text": "5.9.1 The supplier shall develop and maintain control plans that contain the following:\n• Defined main processes at the system and subsystem levels.\n• Component or material level required to produce the component.\n• Documented product and process Special Characteristics including on-going process monitoring requirements.\n• A plan for pre-launch and production which considers the FMEA outputs.\n• Process producing bulk materials as well as parts.\n• John Deere part number and revision.\n5.9.2 Control plan shall indicate when non-production tooling is used.\n5.9.3 Upon approval from the John Deere quality engineer, family control plans are acceptable for similar parts.\n5.9.4 Family control plans shall list all part numbers and revision levels in which they control. This may be an independent document showing the linkage to the control plan.\n5.9.5 Family control plans shall be acceptable for standard parts such as standard fasteners, bearings, and seals."
+  },
+  {
+   "page": 9,
+   "page_end": 9,
+   "section": "5.10 Measurement System Analysis Studies — Gage R&R",
+   "path": [
+    "5 Document Requirements",
+    "5.10 Measurement System Analysis Studies — Gage R&R"
+   ],
+   "kind": "text",
+   "text": "5.10.1 Gage R&R shall be done for variable and attribute gages used for all new or modified Special Characteristics on the model, the drawing, or a combination of both.\n5.10.2 Gage R&R shall be performed for any additional characteristics identified during the DPAR.\nNote 7 See JDS-G223 for additional information."
+  },
+  {
+   "page": 9,
+   "page_end": 10,
+   "section": "5.11 Dimensional Results — Initial Sample Inspection Report (ISIR)",
+   "path": [
+    "5 Document Requirements",
+    "5.11 Dimensional Results — Initial Sample Inspection Report (ISIR)"
+   ],
+   "kind": "text",
+   "text": "5.11.1 The supplier shall ensure that all dimensional measurement results, associated documentation, and data files are included within the design record. See clause 5.2 for more information.\n5.11.2 The supplier shall maintain these dimensional measurement results for each unique process, features, specifications, and characteristics noted in the design record.\n5.11.3 All dimensional results shall include the revision level of parts measured, measurement process/equipment used, tolerancing sheets, and any engineering changes associated to these dimensional results which are not in the design record.\n5.11.4 Unless otherwise communicated, the supplier shall document conformance to all dimensional specifications and notes on either the model and/or drawing as part of the ISIR.\n5.11.5 A minimum of two pieces are required to be submitted for the PPAP.\n5.11.6 Multi-cavity tooling shall have at least one sample per cavity measured.\n5.11.7 All toleranced dimensions (geometrical and direct) shall be documented and verified to specification and associated to their balloon identifiers.\n5.11.8 Numerical values shall be reported for features located in multiple locations within the part geometry. See Figure 1and Figure 2.\n5.11.9 All toleranced dimensions shall have nominal and actual values reported.\n5.11.10 Reference and basic dimensions do not need to be reported, unless requested by John Deere in the DPAR or Quality Plan.\n5.11.11 All drawing notes shall be individually verified to specification and reported.\n5.11.12 Additional documentation may be required based upon specific notes. Examples include, but not limited to:\n• Cleanliness results.\n• Performance results.\n5.11.13 A BOM verification statement shall be included on the ISIR for full submissions."
+  },
+  {
+   "page": 10,
+   "page_end": 10,
+   "section": "5.11 Dimensional Results — Initial Sample Inspection Report (ISIR)",
+   "path": [
+    "5 Document Requirements",
+    "5.11 Dimensional Results — Initial Sample Inspection Report (ISIR)"
+   ],
+   "kind": "text",
+   "text": "Figure 1 Example — Ballooned Model\nFigure 2 Example — ISIR Form"
+  },
+  {
+   "page": 11,
+   "page_end": 11,
+   "section": "5.12 Material/Metallurgical/Functional Test Results",
+   "path": [
+    "5 Document Requirements",
+    "5.12 Material/Metallurgical/Functional Test Results",
+    "5.12.1 Material/Metallurgical"
+   ],
+   "kind": "text",
+   "text": "5.12.1 Material/Metallurgical\n5.12.1.1 The supplier shall maintain records of material, metallurgical, functional, and performance results for tests specified in the design record.\n5.12.1.2 Material (for example, chemical, metallurgical, or physical) result submissions shall include design revision level, part number, test date, quantity tested, any engineering changes not in the design record, actual results, and the material supplier’s name and location.\n5.12.1.3 When a third-party laboratory is used for material testing, the supplier shall maintain copies of the laboratory certifications with all test documentation.\n5.12.1.4 When the material supplier is specified by John Deere, the supplier shall procure material from the John Deere approved supplier list (for example, steel, plating, coatings, and paint).\n5.12.1.5 Material explicitly listed on the purchased level print shall have material certificates submitted.\n5.12.1.6 All material certificates required to produce the part received by the supplier shall be retained. See clause 4.2.\n5.12.1.7 When applicable, a BOM verification statement shall be included for confirmation of all materials in the purchase level part."
+  },
+  {
+   "page": 11,
+   "page_end": 11,
+   "section": "5.12 Material/Metallurgical/Functional Test Results",
+   "path": [
+    "5 Document Requirements",
+    "5.12 Material/Metallurgical/Functional Test Results",
+    "5.12.2 Functional Test Results"
+   ],
+   "kind": "text",
+   "text": "5.12.2 Functional Test Results\n5.12.2.1 When appropriate, the supplier shall perform performance and functional requirements as detailed in the design record or control plan (for example, pressure or flow).\n5.12.2.2 Functional test results shall include the following:\n• Part number.\n• Revision level.\n• Test date.\n• Quantity tested.\n• Any engineering changes not in the design record.\n• Functional testing results.\n5.12.2.3 Samples of end-of-line test results shall be provided with the PPAP.\n5.12.2.4 Any additional requirements noted during the DPAR shall be submitted."
+  },
+  {
+   "page": 11,
+   "page_end": 12,
+   "section": "5.13 Initial Process Capability Studies",
+   "path": [
+    "5 Document Requirements",
+    "5.13 Initial Process Capability Studies"
+   ],
+   "kind": "text",
+   "text": "5.13.1 Initial process capability studies shall be conducted on all defined Special Characteristics.\n5.13.2 Additional characteristics may be defined by John Deere for additional studies.\n5.13.3 A Gage R&R study shall be performed prior to initial process capability studies.\n5.13.4 A minimum sample size of 30 consecutive pieces shall be used taken from a stable, in control process. When 30 pieces are not available, consult with a John Deere quality engineer for additional instructions.\n5.13.5 When capability studies are not acceptable, the supplier shall notify the John Deere quality engineer responsible for the quality plan. Additional actions may be required.\nNote 8 Refer to JDS-G223 for additional information."
+  },
+  {
+   "page": 12,
+   "page_end": 12,
+   "section": "5.14 Qualified Laboratory Documentation",
+   "path": [
+    "5 Document Requirements",
+    "5.14 Qualified Laboratory Documentation"
+   ],
+   "kind": "text",
+   "text": "5.14.1 All inspection and testing for PPAP shall be completed by a qualified or accredited facility as defined by John Deere requirements.\n5.14.2 The qualified or accredited facility shall have documentation showing the scope and qualifications for the type of measurement or test performed.\n5.14.3 When a 3rd party laboratory is used, the organization shall submit all test results on the laboratory’s letterhead.\n5.14.4 The laboratory report shall include the following:\n• Test methods or the process to execute the tests.\n• Test results.\n• Date of tests.\n• Standards used to run the test."
+  },
+  {
+   "page": 12,
+   "page_end": 12,
+   "section": "5.15 Appearance Approval Report for John Deere Class A Parts",
+   "path": [
+    "5 Document Requirements",
+    "5.15 Appearance Approval Report for John Deere Class A Parts"
+   ],
+   "kind": "text",
+   "text": "The supplier shall complete a separate appearance approval report for each part or assembly when the part has an appearance requirement of Class A parts on the design record."
+  },
+  {
+   "page": 12,
+   "page_end": 12,
+   "section": "5.16 Sample Production Parts",
+   "path": [
+    "5 Document Requirements",
+    "5.16 Sample Production Parts"
+   ],
+   "kind": "text",
+   "text": "The supplier shall provide sample parts when requested."
+  },
+  {
+   "page": 12,
+   "page_end": 12,
+   "section": "5.17 Master Sample",
+   "path": [
+    "5 Document Requirements",
+    "5.17 Master Sample"
+   ],
+   "kind": "text",
+   "text": "5.17.1 When required by John Deere, the supplier shall retain a master sample for the same period as the PPAP records or until a new master sample is produced.\n5.17.2 The supplier shall retain a master sample as required by the design record, control plan, or as a reference or standard.\n5.17.3 Where required, the supplier shall retain a master sample for each position of a multiple cavity tool."
+  },
+  {
+   "page": 12,
+   "page_end": 12,
+   "section": "5.18 Supplier Functional Verification and Testing",
+   "path": [
+    "5 Document Requirements",
+    "5.18 Supplier Functional Verification and Testing"
+   ],
+   "kind": "text",
+   "text": "The supplier shall submit results based on specific test requirements outlined on the print, per specified standards."
+  },
+  {
+   "page": 13,
+   "page_end": 13,
+   "section": "5.19 John Deere Specific Records of Compliance",
+   "path": [
+    "5 Document Requirements",
+    "5.19 John Deere Specific Records of Compliance"
+   ],
+   "kind": "text",
+   "text": "The supplier shall have records of compliance to all John Deere specific requirements."
+  },
+  {
+   "page": 13,
+   "page_end": 13,
+   "section": "5.20 Part Submission Warrant",
+   "path": [
+    "5 Document Requirements",
+    "5.20 Part Submission Warrant"
+   ],
+   "kind": "text",
+   "text": "5.20.1 The supplier shall complete the John Deere part submission warrant for each part number.\n5.20.2 The supplier shall verify that all measurements and tests conform with John Deere requirements and standards, and that all documents shall be available and included in the PPAP submission per Table 2, or as documented on the Quality Plan.\n5.20.3 In the event all requirements are not met, and it is agreed to with the John Deere quality engineer, a deviated PPAP submission shall be completed with clear documentation of corrective actions required to close the deviation. See clause 10.3.\n5.20.4 Upon approval from a John Deere quality engineer, one PSW may be used for a family or a group of similar parts.\n5.20.5 A family PSW shall list all part numbers and revision levels. This may be an independent document showing the linkage to the single PSW.\n5.20.6 Unless otherwise specified by John Deere, the PSW should record the part weight as shipped expressed in kilograms to four decimal places.\n5.20.7 The part weight shall not include shipping or packaging aids.\n5.20.8 Measurements should be based on a 10-piece average weight."
+  },
+  {
+   "page": 13,
+   "page_end": 13,
+   "section": "6 Additional Submission Requirements",
+   "path": [
+    "6 Additional Submission Requirements"
+   ],
+   "kind": "text",
+   "text": "6.1.1 When the purchased level part does not contain any dimensions or notes, it shall be the supplier’s responsibility to review all assembly levels of the part.\n6.1.2 The supplier shall notify John Deere of any deviations in order to get deviation approval before or during the PPAP submission.\n6.1.3 Additional documents or child part documents may be required based on criticality of parts as per the discussion and agreement during the DPAR."
+  },
+  {
+   "page": 13,
+   "page_end": 13,
+   "section": "7 Proprietary Part PPAP Submission Requirements",
+   "path": [
+    "7 Proprietary Part PPAP Submission Requirements"
+   ],
+   "kind": "text",
+   "text": "7.1.1 Documents which are proprietary in nature, such as FMEA and control plan, may be retained at the supplier with agreement for an onsite or virtual review by a John Deere quality engineer.\n7.1.2 Proprietary drawing changes shall be submitted to the John Deere quality engineer and the John Deere design engineer for approval, and the John Deere title block (confidential John Deere drawing) shall be added before PPAP submission.\n7.1.3 The PPAP shall be accepted only against the John Deere approved drawing."
+  },
+  {
+   "page": 14,
+   "page_end": 14,
+   "section": "8 Consolidators and Kitting Assembly Supplier PPAP Requirements",
+   "path": [
+    "8 Consolidators and Kitting Assembly Supplier PPAP Requirements"
+   ],
+   "kind": "text",
+   "text": "8.1.1 All consolidators and kitting assembly suppliers shall submit the PPAP documents to John Deere purchase level part requirements.\n8.1.2 As requested by the John Deere quality engineer, additional PPAP documents for the individual parts included in the kit shall be submitted."
+  },
+  {
+   "page": 14,
+   "page_end": 14,
+   "section": "9 PPAP Submission Exceptions",
+   "path": [
+    "9 PPAP Submission Exceptions"
+   ],
+   "kind": "text",
+   "text": "9.1.1 Based on a supplier’s quality performance and ability to meet all requirements of PPAP submission consistently, John Deere may modify submission requirements.\n9.1.2 The minimum submission requirements shall include the following:\n• Part submission warrant with all details completed.\n• Deviation authorization number documented in warrant, as required.\n• Document submission only in case of any deviation found to require additional approval from John Deere."
+  },
+  {
+   "page": 14,
+   "page_end": 14,
+   "section": "10.1 Full Approval",
+   "path": [
+    "10 PPAP Submission Responses",
+    "10.1 Full Approval"
+   ],
+   "kind": "text",
+   "text": "10.1.1 The part meets PPAP requirements, and the supplier is authorized to ship the specific part number and revision.\n10.1.2 Approval may be a returned signed warrant or an automated email response containing the text “This is your authorization to ship parts according to the purchase order due date” or similar."
+  },
+  {
+   "page": 14,
+   "page_end": 14,
+   "section": "10.2 Conditional Approval",
+   "path": [
+    "10 PPAP Submission Responses",
+    "10.2 Conditional Approval"
+   ],
+   "kind": "text",
+   "text": "10.2.1 Supplier shall be authorized to ship the specific part number and revision with a condition that supplier resubmits the PPAP for full approval with the required data at a later point of time.\n10.2.2 Unless approved by John Deere quality engineer or John Deere quality supervisor, a conditional approval shall be used for the following two conditions:\n• Capability studies not completed due to insufficient sample size.\n• Submission of capability studies occur immediately after the required quantity of components have been manufactured.\n• ISIR where first order does not include enough parts to meet ISIR quantity requirement.\n• Submission and approval of additional part inspections occur prior to future shipments."
+  },
+  {
+   "page": 15,
+   "page_end": 15,
+   "section": "10.3 Deviated Approval",
+   "path": [
+    "10 PPAP Submission Responses",
+    "10.3 Deviated Approval"
+   ],
+   "kind": "text",
+   "text": "10.3.1 The part meets deviation requirements and supplier is authorized to ship parts within deviation date range, up to the quantity allowable by John Deere.\n10.3.2 Examples of when Deviated Approval may be used include, but are not limited to the following:\n• Part not to spec (dimensional, material, paint, end of line testing, drawing notes, etc.).\n• Drawing update still in-process by John Deere.\n• Part from Non-Production Tooling, Process, or Facility.\n10.3.3 When the supplier wants to ship product not meeting the specified requirements, written approval shall be obtained from John Deere prior to shipment of the product.\n10.3.4 Any and all deviations from production processes or requirements outlined within the quality plan shall have an approved deviation authorization documented, which must be submitted with the PPAP package.\n10.3.5 The request shall be made using the Engineering Deviation Authorization Checklist and Form (see JDSN), and shall apply equally to products or services purchased from the supply chain.\n10.3.6 The supplier shall have the responsibility to identify and communicate to John Deere any and all deviations.\n10.3.7 The supplier shall maintain a record of the deviation expiration date and quantity authorized by any John Deere deviation.\n10.3.8 The supplier shall assume responsibility to ensure that deviated PPAP are resolved prior to expiration, and the supplier shall submit for full approval once the deviation is no longer required or submit for an extension as required.\n10.3.9 The supplier shall ensure that compliance is met in accordance with the original or superseding product specifications and requirements when the deviation expires."
+  },
+  {
+   "page": 15,
+   "page_end": 15,
+   "section": "10.3 Deviated Approval",
+   "path": [
+    "10 PPAP Submission Responses",
+    "10.3 Deviated Approval"
+   ],
+   "kind": "text",
+   "text": "10.3.10 Full traceability shall be guaranteed, including documentation of serial numbers (if available), and each shipping container of deviated product shall be properly identified with the John Deere deviation number.\nNote 9 Deviations are temporary approvals. Permanent changes must follow the SCR process if the part number and revision level have full PPAP approval."
+  },
+  {
+   "page": 15,
+   "page_end": 15,
+   "section": "10.4 Rejected Parts",
+   "path": [
+    "10 PPAP Submission Responses",
+    "10.4 Rejected Parts"
+   ],
+   "kind": "text",
+   "text": "10.4.1 When PPAP has been rejected, the supplier shall not be authorized to ship the parts.\n10.4.2 The John Deere quality engineer shall add notes to the quality plan describing what additional information is needed for submission.\n10.4.3 The John Deere quality engineer shall set the PPAP complete task to rejected in the quality plan.\n10.4.4 When part is received in the factory with a rejected PPAP status, the part lot shall be rejected, be put into quality hold, and COPSQ charges shall be applicable."
+  },
+  {
+   "page": 16,
+   "page_end": 16,
+   "section": "10.5 Non-Submission of PPAP",
+   "path": [
+    "10 PPAP Submission Responses",
+    "10.5 Non-Submission of PPAP"
+   ],
+   "kind": "text",
+   "text": "10.5.1 When parts are received in the factory without the PPAP being approved, deviated, or conditionally approved, the lot shall be rejected and put into quality hold, and COPSQ charges shall be applicable.\n10.5.2 To avoid shipping delays, the supplier should submit the PPAP at least one week before the parts are due to reach the John Deere factory allowing for the review and potential resubmission time in case of rejection."
+  },
+  {
+   "page": 16,
+   "page_end": 17,
+   "section": "11 MaSA Experimental Part Requirements",
+   "path": [
+    "11 MaSA Experimental Part Requirements"
+   ],
+   "kind": "text",
+   "text": "11.1 John Deere can order any part for experimental use when tracking desired.\n11.2 As part of the MaSA request, certain quality information can be required by an inspection level request, as agreed to by the design engineer and quality engineer who define the appropriate inspection level needed on the material.\n11.3 The supplier shall follow the inspection level specified on the MaSA request, and shall submit inspection reports via the JDSN MaSA workflow.\n11.4 MaSA quality plans have the nomenclature of “Q” followed by the John Deere part number and revision level. The quality plan shall start with the John Deere factory designation, and shall end with a random tracking number.\nExample MX01 QT14444A A_453789 is the quality plan number for part T14444 at A revision.\n11.5 Parts with inspection level requirements shall be automatically placed on quality hold, and shall not be received until the supplier completes the submission of the inspection report, and the quality engineer approves. The quality levels are defined in Table 3.\n11.6 The experimental part purchase order shall document the quality plan number and inspection level requirements.\nTable 3 Quality Inspection Levels\nLevel; Total; Inspection Quantity: Dimension; Inspection Quantity: Materials Heat Treat; Inspection Type: Special Characteristic; Inspection Type: Features; Inspection Type: Serialized Part; Inspection Type: Report Content\nA; Inspection Quantity: 0; Inspection Type: N/A; Inspection Type: N/A\nB; 2; Inspection Quantity: 2; Inspection Quantity: 0; Inspection Type: All; Inspection Type: All Labeled; Inspection Type: No; Inspection Type: Actual\nB; 2; Inspection Quantity: 2; Inspection Quantity: 0; Inspection Type: Characteristics; Inspection Type: “LB”; Inspection Type: No; Inspection Type: Dimensions"
+  },
+  {
+   "page": 17,
+   "page_end": 17,
+   "section": "11 MaSA Experimental Part Requirements",
+   "path": [
+    "11 MaSA Experimental Part Requirements"
+   ],
+   "kind": "table",
+   "text": "C; 2; Inspection Quantity: 2; Inspection Quantity: 0; Inspection Type: All; Inspection Type: All Features; Inspection Type: No; Inspection Type: Actual\nC; 2; Inspection Quantity: 2; Inspection Quantity: 0; Inspection Type: Characteristics; Inspection Type: All Features; Inspection Type: No; Inspection Type: Dimensions\nD; 2; Inspection Quantity: 2; Inspection Quantity: 2; Inspection Type: All; Inspection Type: All Features; Inspection Type: No; Inspection Type: Actual\nD; 2; Inspection Quantity: 2; Inspection Quantity: 2; Inspection Type: Characteristics; Inspection Type: All Features; Inspection Type: No; Inspection Type: Dimensions\nE; 5; Inspection Quantity: 5; Inspection Quantity: 2; Inspection Type: All; Inspection Type: All Features; Inspection Type: No; Inspection Type: Actual\nE; 5; Inspection Quantity: 5; Inspection Quantity: 2; Inspection Type: Characteristics; Inspection Type: All Features; Inspection Type: No; Inspection Type: Dimensions\nF; 2; Inspection Quantity: 2; Inspection Quantity: 2; Inspection Type: All Characteristics; Inspection Type: All Labeled “LF”; Inspection Type: Yes; Inspection Type: Actual Dimensions Traceable to Serial Number\nG; 2; Inspection Quantity: 2; Inspection Quantity: 2; Inspection Type: All Characteristics on All Parts; Inspection Type: All Features on All Parts+; Inspection Type: Yes; Inspection Type: Actual Dimensions Traceable to Serial Number"
+  },
+  {
+   "page": 17,
+   "page_end": 17,
+   "section": "11 MaSA Experimental Part Requirements",
+   "path": [
+    "11 MaSA Experimental Part Requirements"
+   ],
+   "kind": "text",
+   "text": "+ When Special Characteristic and Feature inspection is required on less than total ordered quantity, quantity to be inspected shall be stated. Level A – No documented inspection required. Suppler remains responsible for providing parts that meet all dimensions, tolerances, and features indicated on the print. Level B – Inspect two pieces of ordered quantity for all features labeled “LB” on the print. A report with actual dimensions recorded shall be required to be submitted, and shall obtain approval prior to part shipment for all inspected features of the part. Part serialization is not required. Supplier remains responsible for providing parts that meet all dimensions, tolerances, and features indicated on the print. Level C – Inspect two pieces of ordered quantity for all dimensional features on the print. Inspect all Special Characteristics on all parts, unless a reduced number of parts is indicated. A report with actual dimensions recorded shall bet submitted, and shall obtain approval prior to part shipment for all inspected features of the part. Part serialization is not required Supplier remains responsible for providing parts that meet all dimensions, tolerances, and features indicated on the print. Level D – Inspect two pieces of ordered quantity for all dimensional features, material, and heat treatment on the print. Inspect all Special Characteristics on all parts, unless a reduced number of parts is indicated. A report with actual dimensions recorded shall bet submitted, and shall obtain approval prior to part shipment for all inspected features of the part. Part serialization is not required Supplier remains responsible for providing parts that meet all dimensions, tolerances, and features indicated on the print."
+  },
+  {
+   "page": 17,
+   "page_end": 17,
+   "section": "11 MaSA Experimental Part Requirements",
+   "path": [
+    "11 MaSA Experimental Part Requirements"
+   ],
+   "kind": "text",
+   "text": "Level E – Inspect five pieces of ordered quantity for all dimensional features, and two pieces for material, and heat treatment on the print. Inspect all Special Characteristics on all parts, unless a reduced number of parts is indicated. A report with actual dimensions recorded shall bet submitted, and shall obtain approval prior to part shipment for all inspected features of the part. Part serialization is not required Supplier remains responsible for providing parts that meet all dimensions, tolerances, and features indicated on the print. Level F – Inspect two pieces of ordered quantity for all dimensional features, material, and heat treatment. Inspect all Special Characteristics and features labeled “LF” on the print on all parts, unless a reduced number of parts is indicated. A report with actual dimensions recorded, traceable to a part serial number shall bet submitted, and shall obtain approval prior to part shipment for all inspected features of the part. Unless otherwise noted on the print, part serialization is required. Supplier remains responsible for providing parts that meet all dimensions, tolerances, and features indicated on the print. Level G – Inspect two pieces of ordered quantity for all dimensional features, material, and heat treatment on the print. Inspect all machined features and all Special Characteristics on all parts, unless a reduced number of parts is indicated. A report with actual dimensions recorded shall bet submitted, and shall obtain approval prior to part shipment for all inspected features of the part. Unless otherwise noted on the print, part serialization is required. Supplier remains responsible for providing parts that meet all dimensions, tolerances, and features indicated on the print."
+  },
+  {
+   "page": 18,
+   "page_end": 18,
+   "section": "12 References",
+   "path": [
+    "12 References"
+   ],
+   "kind": "text",
+   "text": "For undated references, the latest edition of the referenced document (including any amendments) applies."
+  },
+  {
+   "page": 18,
+   "page_end": 18,
+   "section": "12.1 Access to John Deere Standards",
+   "path": [
+    "12 References",
+    "12.1 Access to John Deere Standards"
+   ],
+   "kind": "text",
+   "text": "12.1.1 John Deere Standards can be accessed by John Deere personnel via the Engineering Standards internal website.\n12.1.2 Employees of suppliers with an approved John Deere supplier number can obtain access to John Deere Standards via the JD Supply Network (JDSN). Access to JDSN is by approved individual name and password. Suppliers should contact their Supply Management representative with questions about JDSN.\nNote 10 Only John Deere Standards which have been approved for supplier distribution are available via JDSN."
+  },
+  {
+   "page": 18,
+   "page_end": 18,
+   "section": "12.2 Access to Standards from External Organizations",
+   "path": [
+    "12 References",
+    "12.2 Access to Standards from External Organizations"
+   ],
+   "kind": "text",
+   "text": "12.2.1 Most standards from organizations external to John Deere are available to John Deere personnel via the Engineering Standards internal website.\n12.2.2 Suppliers are responsible for obtaining relevant external standards. In accordance with copyright laws and Company policy, John Deere personnel shall not provide copies of these standards to suppliers."
+  },
+  {
+   "page": 18,
+   "page_end": 19,
+   "section": "12.3 References Cited in This Standard",
+   "path": [
+    "12 References",
+    "12.3 References Cited in This Standard",
+    "12.3.1 John Deere Standards"
+   ],
+   "kind": "text",
+   "text": "12.3.1 John Deere Standards\nJDS-G223 Supplier Quality Manual\n12.3.2 AIAG Standards (Automotive Industry Action Group)\nAIAG Potential Failure Mode Effects Analysis — FMEA Manual\nAIAG/VDA Failure Modes and Effects Analysis — FMEA Handbook\nA Summary of Changes from Previous Edition (For Information Only — Not Part of the Standard)\nUpdated “Key Characteristics” to “Special Characteristics” throughout the document."
+  }
+ ],
+ "front_matter": "1 | Scope ................................................................................................................................................... 3\n2 | Terms and Definitions .......................................................................................................................... 3\n3 | Abbreviations and Acronyms ................................................................................................................ 4\n4 | PPAP Submission Requirements ......................................................................................................... 4\n5 | Document Requirements ...................................................................................................................... 7\n6 | Additional Submission Requirements................................................................................................. 13\n7 | Proprietary Part PPAP Submission Requirements ............................................................................ 13\n8 | Consolidators and Kitting Assembly Supplier PPAP Requirements .................................................. 14\n9 | PPAP Submission Exceptions ............................................................................................................ 14\n10 | PPAP Submission Responses ........................................................................................................... 14\n11 | MaSA Experimental Part Requirements ............................................................................................ 16\n12 | References ......................................................................................................................................... 18\nSummary of Changes from Previous Edition (For Information Only — Not Part of the Standard) ............................................................................ 19\nTable 1 | Abbreviations and Acronyms ...................................................................................................... 4\nTable 2 | Production Part Approval Requirements by Quality Plan Level ................................................. 6\nTable 3 | Quality Inspection Levels .......................................................................................................... 17\nCurrent edition: Supersedes: First issued: 2021-11-11 2020-08-28 2020-08-28 Design Control: DT Page 1 of 19\nJohn Deere Standards are intended for use by Deere & Company, its divisions and subsidiaries. Suppliers who rely on them in furnishing products to or for the benefit of the Company must determine that they are in possession of the latest version. Distribution of the standards to parties other than John Deere Suppliers, whether with or without charge, are for information only and Deere & Company disclaims all responsibility for results attributable to the application of or compliance with such standards. The Company makes no representation, express or implied, that conformity ensures compliance with applicable law or other rules or regulations. Further, those who are in receipt of and elect to use the standards, agree to assume the responsibility for compliance with patents, as well as potential patent infringement.\nDeere & Company Engineering Standards Department, One John Deere Place, Moline, Illinois 61265-8098, U.S.A. Unpublished — All rights reserved under the copyright laws.\nSupplier Quality Manual — Production Part Approval Process (PPAP) Requirements\nTable of Contents\nList of Tables\nList of Figures\nFigure 1 | Example — Ballooned Model .................................................................................................... 10\nFigure 2 | Example — ISIR Form .............................................................................................................. 10",
+ "revision_history": "",
+ "stats": {
+  "boilerplate_lines": 122,
+  "tables": 6,
+  "front_matter_chars": 3786
+ }
+}

@@ -18,7 +18,7 @@ namespace ComplyAI
         // Impressão digital SHA-256 (sobre o DER) do certificado de desenvolvimento. Impressa por
         // tools/make_dev_cert.py; trocar aqui se o certificado for gerado de novo. Sem dois pontos, maiúsculas.
         private const string CERT_FINGERPRINT =
-            "048D6D8793DA1C5B5FCD331DB26600BFF8032E264078FA93B939AC0B14B90C22";
+            "B0E7FA29692B06EE5C39EBB4177A993FC03E0C3154E08466BC65486A24005EF3";
 
         public static HttpClient CriarHttpClient(TimeSpan timeout)
         {

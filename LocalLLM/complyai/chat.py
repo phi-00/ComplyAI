@@ -54,6 +54,7 @@ _file_index: dict = {"at": 0.0, "roots": (), "names": {}}
 _REQ_RE = re.compile(r"\b(?:req(?:uisito|uirement)?s?\.?|requisitos?)\s*(?:n\.?\s*[ºo°]?\s*|#|id\s*)?(\d{1,6})", re.I)
 _ALERT_RE = re.compile(r"\b(?:alert(?:a|as|s)?|findings?|conflit(?:o|os)|conflicts?|lacunas?|gaps?)\s*"
                        r"(?:n\.?\s*[ºo°]?\s*|#|id\s*)?(\d{1,6})\b", re.I)
+_PAGE_RE = re.compile(r"\b(?:p\.|pp\.|pág\.?|pag\.|página|pagina|page)\s*(\d{1,4})\b", re.I)
 _IT_RE = re.compile(r"\b(WI|IC|VA|PI|IT)\s*-?\s*(\d{4})(?:\s*-\s*(\d{2}))?(?:\s*(?:A|Anexo|Annex)\s*(\d{1,2}))?\b",
                     re.I)
 
@@ -284,7 +285,7 @@ def _profile(doc) -> dict:
         return {}
 
 
-def _it_line(store, code: str, project_marks: str, args: tuple, full: bool, view=None) -> str:
+def _it_line(store, code: str, project_marks: str, args: tuple, full: bool, view=None, titles=None) -> str:
     """One line describing an IT for the chat prompt: title, process / ISO clause, whether its text is loaded and, if `full`, its profile."""
     code, doc, cat = _it_lookup(store, code)
     if view is not None:
@@ -302,9 +303,14 @@ def _it_line(store, code: str, project_marks: str, args: tuple, full: bool, view
         for key in ("purpose", "applies_to", "out_of_scope"):
             if prof.get(key):
                 line += f"\n    {key.replace('_', ' ')}: {clean(prof[key])[:220]}"
-        counts = store.q(f"SELECT type, COUNT(*) AS n FROM findings WHERE it_code=? AND doc_id IN ({project_marks}) "
-                         f"GROUP BY type", (code, *args))
-        line += "\n    alerts in this project: " + (", ".join(f"{r['type']} {r['n']}" for r in counts) or "none")
+        # per document: the app shows one document's alerts at a time, so the answer must say which document
+        counts = store.q(f"SELECT doc_id, type, COUNT(*) AS n FROM findings WHERE it_code=? "
+                         f"AND doc_id IN ({project_marks}) GROUP BY doc_id, type ORDER BY doc_id", (code, *args))
+        by_doc = {}
+        for r in counts:
+            by_doc.setdefault(r["doc_id"], []).append(f"{r['type']} {r['n']}")
+        line += "\n    alerts in this project: " + ("; ".join(
+            f"document \"{(titles or {}).get(d, d)}\": {', '.join(c)}" for d, c in by_doc.items()) or "none")
         reqs = store.q(f"SELECT l.req_id, l.verdict FROM req_it_links l JOIN requirements r ON r.id=l.req_id "
                        f"WHERE l.it_code=? AND r.doc_id IN ({project_marks}) AND r.status='active' "
                        f"AND l.verdict IN ('compliant', 'partial', 'conflict', 'stricter') ORDER BY l.score DESC "
@@ -331,9 +337,42 @@ def _requirement_item(store, row, titles: dict, links: list, findings: list, ful
     if not links:
         lines.append("    (no loaded IT was judged related to this requirement)")
     for f in findings[:3]:
-        lines.append(f"    ALERT {f['id']} ({f['type']}, {f['severity']}, IT {f['it_code'] or '-'}, status "
+        lines.append(f"    ALERT {f['id']} (document \"{titles.get(row['doc_id'], row['doc_id'])}\"; {f['type']}, "
+                     f"{f['severity']}, IT {f['it_code'] or '-'}, status "
                      f"{f['status']}): {clean(f['title'])[:160]}")
     return "\n".join(lines)
+
+
+def _per_document_lines(documents, titles, totals, counts, pt: bool) -> list[str]:
+    """One "- title: n alerts (GAP n, CONFLICT n)" line per project document."""
+    word = "alertas" if pt else "alerts"
+    return [f"- {titles[d['id']]}: {totals.get(d['id'], 0)} {word}"
+            + (f" ({', '.join(counts[d['id']])})" if counts.get(d["id"]) else "") for d in documents]
+
+
+def _with_per_document_counts(text: str, documents, titles, totals, counts, pt: bool) -> str:
+    """A count answer must say which document the alerts belong to (the app shows one document at a time): when the
+    model's answer leaves a document's title out, the per-document counts are added under it."""
+    if len(documents) < 2 or all(titles[d["id"]].lower() in text.lower() for d in documents):
+        return text
+    head = ("Por documento (a app mostra os alertas do documento escolhido em \"Titulo\"):" if pt else
+            "Per document (the app shows the alerts of the document chosen in \"Title\"):")
+    return text.rstrip() + "\n\n" + head + "\n" + "\n".join(_per_document_lines(documents, titles, totals, counts, pt))
+
+
+def _seen_count_answer(seen, documents, titles, totals, counts, pt: bool) -> str:
+    """Answer to "I only see about N alerts" when N matches one document's count, written in code."""
+    doc_id, n = seen
+    title, total = titles[doc_id], sum(totals.values())
+    lines = "\n".join(_per_document_lines(documents, titles, totals, counts, pt))
+    if pt:
+        return (f"Os cerca de {n} alertas que vê são os do documento \"{title}\" ({totals[doc_id]} alertas). A app "
+                f"mostra os alertas de um documento de cada vez, o escolhido na lista \"Titulo\" no topo; o projeto "
+                f"tem {total} alertas no total:\n{lines}\n\nPara ver os alertas de outro documento, escolha-o na "
+                f"lista \"Titulo\".")
+    return (f"The roughly {n} alerts you see are those of the document \"{title}\" ({totals[doc_id]} alerts). The app "
+            f"shows the alerts of one document at a time, the one chosen in the \"Title\" list at the top; the project "
+            f"has {total} alerts in all:\n{lines}\n\nTo see another document's alerts, choose it in the \"Title\" list.")
 
 
 SOURCES_MAX = 8
@@ -341,18 +380,21 @@ SOURCES_MAX = 8
 
 def sources(store, text: str, documents: list, titles: dict, project_dir=None, view=None) -> list[dict]:
     """The sources the app shows under an answer (a drop-down), built in code, not by the model: first what the answer
-    cites (requirement ids, alert ids, IT codes) and exists in this project. Only those: the passages the model was
-    given are background, not where the answer came from (2026-11-29: "What day is it?" listed 5 unrelated pages), so
-    an answer that cites nothing has no sources. Each: {"label", "path" (full path of the file on the server, "" =
-    none), "cited"}."""
+    cites (requirement ids, alert ids, IT codes) and exists in this project, then the project's documents and pages it
+    names. Only those: the passages the model was given are background, not where the answer came from (2026-11-29:
+    "What day is it?" listed 5 unrelated pages), so an answer that cites nothing has no sources. Each: {"label",
+    "path" (full path of the file on the server, "" = none), "cited"}."""
     pt = view is not None and view.lang == "pt"
     docs = {d["id"]: d for d in documents}
     out, seen = [], set()
+    covered = set()  # (doc_id, page) and doc_id already shown by a requirement / alert / page source
 
-    def add(key, label, path, cited):
+    def add(key, label, path, cited, doc_id=None, page=None):
         if key not in seen and len(out) < SOURCES_MAX:
             seen.add(key)
             out.append({"label": label, "path": path or "", "cited": cited})
+            if doc_id is not None:
+                covered.update({doc_id, (doc_id, page)})
 
     def doc_label(doc_id, page, req_id=None):
         return f"{titles.get(doc_id, doc_id)} — p. {page}" + (f" ({'requisito' if pt else 'req'} {req_id})"
@@ -363,20 +405,41 @@ def sources(store, text: str, documents: list, titles: dict, project_dir=None, v
         row = store.one("SELECT id, doc_id, page FROM requirements WHERE id=?", (rid,))
         if row and row["doc_id"] in docs:
             add(("req", rid), doc_label(row["doc_id"], row["page"], rid),
-                doc_file(store, docs[row["doc_id"]], project_dir), True)
+                doc_file(store, docs[row["doc_id"]], project_dir), True, row["doc_id"], row["page"])
     for aid in alerts:
         row = store.one("SELECT f.id, f.type, f.it_code, f.doc_id, r.page FROM findings f LEFT JOIN requirements r "
                         "ON r.id=f.req_id WHERE f.id=?", (aid,))
         if row and row["doc_id"] in docs:
             add(("alert", aid), f"{'Alerta' if pt else 'Alert'} {aid} ({row['type']}, IT {row['it_code'] or '-'}) — "
                                 f"{titles.get(row['doc_id'])}" + (f", p. {row['page']}" if row["page"] else ""),
-                doc_file(store, docs[row["doc_id"]], project_dir), True)
+                doc_file(store, docs[row["doc_id"]], project_dir), True, row["doc_id"], row["page"])
     for code in its:
         code, doc, cat = _it_lookup(store, code)
         if doc or cat:
             row = view.row("documents", doc) if view is not None and doc else doc
             title = clean(row["title"] if row else cat["title"])
             add(("it", code), f"IT {code} — {title}"[:140], it_file(store, code, project_dir), True)
+
+    # Customer documents the answer names (title, code or file name) and the pages it cites ("p. 50", "página 12"),
+    # also without a req id: a summary of a document cites none (2026-12-17: such answers had no sources at all).
+    # An answer that names no document still has none.
+    low = text.lower()
+    named = [i for i, d in docs.items()
+             if any(len(n) >= 6 and n.lower() in low
+                    for n in (clean(titles.get(i)), clean(d["code"]), clean(d["source_file"]),
+                              clean(str(d["source_file"] or "").rsplit(".", 1)[0])))]
+    pages = list(dict.fromkeys(int(p) for p in _PAGE_RE.findall(text)))
+    page_docs = named or (list(docs) if len(docs) == 1 else [])
+    for doc_id in page_docs:
+        for page in pages:
+            if (doc_id, page) not in covered and \
+                    store.one("SELECT 1 FROM chunks WHERE doc_id=? AND page=? LIMIT 1", (doc_id, page)):
+                add(("page", doc_id, page), doc_label(doc_id, page), doc_file(store, docs[doc_id], project_dir), True,
+                    doc_id, page)
+    for doc_id in named:
+        if doc_id not in covered:
+            add(("doc", doc_id), titles.get(doc_id, str(doc_id)), doc_file(store, docs[doc_id], project_dir), True,
+                doc_id)
     return out
 
 
@@ -439,10 +502,11 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
     req_counts = {r["doc_id"]: r["n"] for r in store.q(
         f"SELECT doc_id, COUNT(*) AS n FROM requirements WHERE doc_id IN ({marks}) AND status='active' GROUP BY doc_id",
         doc_ids)}
-    alert_counts = {}
+    alert_counts, alert_totals = {}, {}
     for r in store.q(f"SELECT doc_id, type, COUNT(*) AS n FROM findings WHERE doc_id IN ({marks}) "
                      f"GROUP BY doc_id, type", doc_ids):
         alert_counts.setdefault(r["doc_id"], []).append(f"{r['type']} {r['n']}")
+        alert_totals[r["doc_id"]] = alert_totals.get(r["doc_id"], 0) + r["n"]
     its_loaded = store.one("SELECT COUNT(*) AS n FROM documents WHERE kind='IT' AND status='active'")["n"]
     its_indexed = store.one("SELECT COUNT(*) AS n FROM it_catalog")["n"]
     doc_items = [f"- [doc {d['id']}] {titles[d['id']]}; customer {clean(d['client']) or 'not stated'}; code "
@@ -482,7 +546,7 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
     prev_its = named_ids([last_answer])[2] if not now_its and points_back(message) else []
     its_named = list(dict.fromkeys(now_its + prev_its + named_ids([t["content"] for t in reversed(history)
                                                                    if t["role"] == "user"])[2]))[:FOCUS_MAX]
-    alert_cols = "id, req_id, type, severity, it_code, title, detail, action, status"
+    alert_cols = "id, doc_id, req_id, type, severity, it_code, title, detail, action, status"
     alerts = []
     if now_alerts or prev_alerts:
         ids = list(dict.fromkeys(now_alerts + (prev_alerts if not now_alerts else [])))[:FOCUS_MAX]
@@ -503,6 +567,31 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
     focus_items, focus_reqs, cited_its = [], [], []
     for types in none_found:
         focus_items.append(f"- FACT: this project has NO {types} alerts.")
+    # "how many alerts?": the per-document split, ready to use (2026-12-17: the model gave only the project total and
+    # cited "PROJECT DOCUMENTS"; the app shows one document's alerts at a time, so the split is what the user needs)
+    count_question = bool(re.search(r"quant|how many|n[úu]mero de|number of|total", message, re.I) and
+                          re.search(r"alert|conflit|conflict|lacuna|gap|finding", message, re.I))
+    seen_answer = None  # "I only see ~20": answered in code (the 8B model ignored the FACT below and contradicted it)
+    if count_question:
+        per_doc = "; ".join(f"\"{titles[d['id']]}\": {alert_totals.get(d['id'], 0)} "
+                            f"({', '.join(alert_counts.get(d['id'], [])) or 'none'})" for d in documents)
+        focus_items.append(f"- FACT: alerts per document (give these with the total of "
+                           f"{sum(alert_totals.values())}): {per_doc}.")
+    # "I only see about 20 alerts": the app shows one document's alerts at a time (the "Titulo" drop-down); say which
+    # document has about that many (2026-12-17: the model told the user their 20 was wrong; it was CABLAGEM's 18)
+    seen = re.search(r"\b(\d{1,5})\b[^.?!]{0,40}\b(?:alert|conflit|conflict|lacuna|gap|finding)", message, re.I) \
+        if len(documents) > 1 else None
+    if seen and alert_totals:
+        n = int(seen.group(1))
+        near_doc = min(alert_totals, key=lambda d: abs(alert_totals[d] - n))
+        if abs(alert_totals[near_doc] - n) <= max(3, n // 4):
+            if re.search(r"\bv(?:ejo|ê|emos|er)\b|aparec|mostr|\bs[óo]\b|apenas|\bsee\b|\bseeing\b|\bshow|\bonly\b",
+                         message, re.I):
+                seen_answer = (near_doc, n)
+            focus_items.append(
+                f"- FACT: the user's {n} matches the document \"{titles.get(near_doc, near_doc)}\" "
+                f"({alert_totals[near_doc]} alerts). The app shows the alerts of one document at a time, the one chosen "
+                f"in the \"Titulo\" drop-down; the other documents' alerts appear when another document is chosen there.")
     if any("REQ_MODIFIED" in t for t in none_found):
         older = store.one(f"SELECT COUNT(*) AS n FROM documents WHERE kind='CSR' AND superseded_by IN ({marks})",
                           doc_ids)["n"]
@@ -514,8 +603,9 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
                            f"previous answer = {'req' if prev_reqs else 'alert'} {meant}. Answer about that one.")
     for f in alerts:
         req = store.one("SELECT doc_id, page FROM requirements WHERE id=?", (f["req_id"],)) if f["req_id"] else None
-        where = f", requirement req {f['req_id']} in doc {req['doc_id']} page {req['page']}" if req else ""
-        focus_items.append(f"- ALERT {f['id']} ({f['type']}, {f['severity']}, IT {f['it_code'] or '-'}, status "
+        where = f", requirement req {f['req_id']} page {req['page']}" if req else ""
+        focus_items.append(f"- ALERT {f['id']} (document \"{titles.get(f['doc_id'], f['doc_id'])}\"; {f['type']}, "
+                           f"{f['severity']}, IT {f['it_code'] or '-'}, status "
                            f"{f['status']}{where}): {clean(f['title'])}\n    detail: {clean(f['detail'])[:700]}"
                            + (f"\n    action: {clean(f['action'])[:250]}" if f["action"] else ""))
         if f["it_code"]:
@@ -536,7 +626,7 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
                                                  full, label, view))
             cited_its += [lk["it_code"] for lk in links.get(r["id"], [])]
     for code in its_named:
-        focus_items.append(_it_line(store, code, marks, doc_ids, full=True, view=view))
+        focus_items.append(_it_line(store, code, marks, doc_ids, full=True, view=view, titles=titles))
     it_named = its_named
 
     # 3. requirements closest to the question (not already shown in full)
@@ -615,6 +705,11 @@ def answer(store, client: str, documents: list, message: str, raw_history=None, 
     user = f"Project: {client}\n\n" + "\n\n".join(blocks) + f"\n\n{question}"
     result = llm.chat_json(system, user, SCHEMA, max_tokens=config.CHAT_MAX_TOKENS, interactive=True, history=history)
     text = plain_text(result.get("answer", ""))
+    pt = view is None or view.lang != "en"
+    if seen_answer:
+        text = _seen_count_answer(seen_answer, documents, titles, alert_totals, alert_counts, pt)
+    elif count_question:
+        text = _with_per_document_counts(text, documents, titles, alert_totals, alert_counts, pt)
     result = {"answer": text, "sources": sources(store, text, documents, titles, project_dir, view),
               "file_paths": file_mentions(store, [text], project_dir)}
     if return_prompt:
